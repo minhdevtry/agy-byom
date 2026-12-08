@@ -123,8 +123,8 @@ func TestCodexClampUsesFallbackWhenConfiguredEffortsEmpty(t *testing.T) {
 		{"nil-ultra", nil, "ultra", "xhigh"},
 		{"nil-minimal", nil, "minimal", "low"},
 		{"nil-default-medium", nil, "medium", "medium"},
-		{"filtered-ultra", []string{"minimal", "ultra"}, "ultra", "xhigh"},
-		{"filtered-minimal", []string{"minimal", "ultra"}, "minimal", "low"},
+		{"filtered-ultra", []string{"minimal"}, "ultra", "xhigh"},
+		{"filtered-minimal", []string{"minimal"}, "minimal", "low"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := codexTestOptions()
@@ -234,26 +234,34 @@ func TestEnabledThinkingPreservesValidExplicitBudgets(t *testing.T) {
 	}
 }
 
-func TestCodexUltraClampedToMax(t *testing.T) {
-	for _, tc := range []struct{ requested, want string }{
-		{"ultra", "max"},
-		{"max", "max"},
-		{"xhigh", "xhigh"},
-		{"minimal", "low"},
+func TestCodexEffortRespectsModelCapabilities(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		efforts   []string
+		requested string
+		want      string
+	}{
+		{"ultra-supported", []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, "ultra", "ultra"},
+		{"ultra-clamped-when-omitted", []string{"low", "medium", "high", "xhigh", "max"}, "ultra", "max"},
+		{"max-supported", []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, "max", "max"},
+		{"xhigh-supported", []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, "xhigh", "xhigh"},
+		{"minimal-clamped-to-low", []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, "minimal", "low"},
 	} {
-		opts := codexTestOptions()
-		opts.Model.Thinking = config.ThinkingConfig{
-			DefaultLevel: "medium",
-			Efforts:      []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"},
-		}
-		opts.EffortOverride = tc.requested
-		out, err := GeminiToResponses(&GeminiRequest{Contents: []GeminiContent{{Role: "user", Parts: []GeminiPart{{Text: "hi"}}}}}, opts)
-		if err != nil {
-			t.Fatalf("GeminiToResponses(%s): %v", tc.requested, err)
-		}
-		if out.Reasoning == nil || out.Reasoning.Effort != tc.want {
-			t.Fatalf("effort %s -> %+v, want %s", tc.requested, out.Reasoning, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			opts := codexTestOptions()
+			opts.Model.Thinking = config.ThinkingConfig{
+				DefaultLevel: "medium",
+				Efforts:      tc.efforts,
+			}
+			opts.EffortOverride = tc.requested
+			out, err := GeminiToResponses(&GeminiRequest{Contents: []GeminiContent{{Role: "user", Parts: []GeminiPart{{Text: "hi"}}}}}, opts)
+			if err != nil {
+				t.Fatalf("GeminiToResponses(%s): %v", tc.requested, err)
+			}
+			if out.Reasoning == nil || out.Reasoning.Effort != tc.want {
+				t.Fatalf("effort %s -> %+v, want %s", tc.requested, out.Reasoning, tc.want)
+			}
+		})
 	}
 }
 

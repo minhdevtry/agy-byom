@@ -644,11 +644,11 @@ func filterSupportedEfforts(configured []string, allowed map[string]bool, fallba
 }
 
 // codexSupportedEfforts narrows the configured effort list to values accepted
-// by the ChatGPT Codex backend. It rejects minimal and ultra, then clamps them
-// onto the nearest supported effort.
+// by the ChatGPT Codex backend. It rejects minimal, then clamps unsupported
+// efforts onto the nearest supported effort declared by the model.
 func codexSupportedEfforts(configured []string) []string {
 	return filterSupportedEfforts(configured, map[string]bool{
-		"low": true, "medium": true, "high": true, "xhigh": true, "max": true,
+		"low": true, "medium": true, "high": true, "xhigh": true, "max": true, "ultra": true,
 	}, []string{"low", "medium", "high", "xhigh"})
 }
 
