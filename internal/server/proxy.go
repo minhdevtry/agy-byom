@@ -668,6 +668,7 @@ func (s *Server) executeOpenAITarget(
 		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
 	}
 	endpoint := buildOpenAIChatURL(baseURL)
+	var opencodeSession string
 	reqStart := time.Now()
 	retries := max(0, cfg.Guardrails.MaxRetries)
 
@@ -689,6 +690,10 @@ func (s *Server) executeOpenAITarget(
 			p.AuthType = "bearer"
 		}
 		applyProviderAuth(httpReq, p)
+		if try == 0 {
+			opencodeSession = openCodeGoSession(httpReq.URL, p.ID, gReq.SessionID)
+		}
+		applyOpenCodeGoHeaders(httpReq, opencodeSession)
 
 		resp, reqErr = s.httpClient.Do(httpReq)
 		if reqErr == nil && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {

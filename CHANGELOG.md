@@ -6,6 +6,9 @@ All notable changes to **agy-byom** are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+- Send separate OpenCode Go session IDs for conversations and Studio probes, keep them stable across chat retries, and do not forward them outside OpenCode Go ([#31](https://github.com/minhdevtry/agy-byom/issues/31)).
+
 ## [1.5.2] - 2026-12-09
 
 ### Added

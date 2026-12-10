@@ -1143,6 +1143,7 @@ func (s *Server) doProviderProbe(
 		auth.ApplyCodexHeaders(httpReq, ti.ChatGPTAccountID, derivePromptCacheKey(prov.ID, fmt.Sprint(payload["model"]), ""))
 	}
 	applyProviderAuth(httpReq, prov)
+	applyOpenCodeGoHeaders(httpReq, openCodeGoSession(httpReq.URL, prov.ID, ""))
 
 	start := time.Now()
 	testClient := s.noRedirectClient()

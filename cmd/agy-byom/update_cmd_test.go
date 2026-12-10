@@ -150,6 +150,7 @@ func TestUpdateRejectsInvalidRepo(t *testing.T) {
 func TestUpdateApplyEndToEndVerifiedStageAndFinish(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	t.Setenv("AGY_BYOM_CONFIG_DIR", filepath.Join(dir, "cfg"))
 
 	newPayload := []byte("#!/bin/sh\necho updated\n")
@@ -185,10 +186,19 @@ func TestUpdateApplyEndToEndVerifiedStageAndFinish(t *testing.T) {
 	defer releaseSrv.Close()
 
 	targetExe := filepath.Join(dir, "bin", "agy-byom")
+	if runtime.GOOS == "windows" {
+		targetExe += ".exe"
+	}
 	if err := os.MkdirAll(filepath.Dir(targetExe), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(targetExe, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Compare against the canonical path the updater uses (macOS /var is a symlink).
+	targetExe, err := filepath.EvalSymlinks(targetExe)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,6 +234,16 @@ func TestUpdateApplyEndToEndVerifiedStageAndFinish(t *testing.T) {
 	withUpdateTestSeams(t, releaseSrv.URL)
 	osExecutable = func() (string, error) { return targetExe, nil }
 
+	var helperPath string
+	var helperArgs []string
+	startDetachedFn = func(path string, args []string) error {
+		if helperPath != "" {
+			return fmt.Errorf("second update helper launch: %s", path)
+		}
+		helperPath, helperArgs = path, slices.Clone(args)
+		return nil
+	}
+
 	var ranCmds [][]string
 	runTargetCmdFn = func(exe string, args ...string) error {
 		ranCmds = append(ranCmds, append([]string{exe}, args...))
@@ -254,6 +274,34 @@ func TestUpdateApplyEndToEndVerifiedStageAndFinish(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update --yes --json failed: %v (stderr=%s stdout=%s)", err, stderr, stdout)
 	}
+	// On Windows the real launcher starts the staged .exe after the CLI
+	// returns. Capture that invocation, then exercise its actual CLI
+	// handler in-process instead of trying to execute the fixture bytes.
+	if runtime.GOOS == "windows" {
+		var pending map[string]any
+		if err := json.Unmarshal([]byte(stdout), &pending); err != nil {
+			t.Fatalf("decode staged update JSON: %v (%s)", err, stdout)
+		}
+		if pending["ok"] != true || pending["applying"] != true || pending["restartScheduled"] != true || pending["targetVersion"] != "99.2.0" {
+			t.Fatalf("unexpected staged update result: %+v", pending)
+		}
+		wantArgs := []string{"_finish-update", "--staged", helperPath, "--target", targetExe, "--pid", fmt.Sprint(os.Getpid()), "--sync", "--restart"}
+		if helperPath == "" || !slices.Equal(helperArgs, wantArgs) {
+			t.Fatalf("detached update invocation = %q %v, want %v", helperPath, helperArgs, wantArgs)
+		}
+		if got, err := os.ReadFile(helperPath); err != nil || string(got) != string(newPayload) {
+			t.Fatalf("staged payload mismatch: %q (%v)", got, err)
+		}
+		if got, err := os.ReadFile(targetExe); err != nil || string(got) != "old-binary" || restarted || len(ranCmds) != 0 {
+			t.Fatalf("update applied before the detached helper ran: %q (%v)", got, err)
+		}
+		osExecutable = func() (string, error) { return helperPath, nil }
+		if err := cmdFinishUpdate(helperArgs[1:]); err != nil {
+			t.Fatalf("finish detached update: %v", err)
+		}
+	} else if helperPath != "" {
+		t.Fatalf("unexpected detached update: %s", helperPath)
+	}
 	gotBin, err := os.ReadFile(targetExe)
 	if err != nil {
 		t.Fatalf("read updated target: %v", err)
@@ -272,6 +320,9 @@ func TestUpdateApplyEndToEndVerifiedStageAndFinish(t *testing.T) {
 		t.Fatalf("post-update commands = %v, want %v", ranCmds, wantCmds)
 	}
 
+	if runtime.GOOS == "windows" {
+		return // The staged JSON was asserted above; the helper finishes without JSON.
+	}
 	var res map[string]any
 	if err := json.Unmarshal([]byte(stdout), &res); err != nil {
 		t.Fatalf("decode update JSON: %v (%s)", err, stdout)
@@ -396,6 +447,7 @@ func TestResolveTargetExecutableResolvesSymlinks(t *testing.T) {
 func TestServeReleaseStartupPluginAutoSync(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	withUpdateTestSeams(t, "")
 
 	origOrigin := cliBuildOrigin

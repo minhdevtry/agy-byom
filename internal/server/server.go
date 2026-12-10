@@ -92,6 +92,9 @@ func New(store *config.Store, tel *telemetry.Store) *Server {
 				return fmt.Errorf("blocked unsafe redirect target %q: %w", req.URL.Host, err)
 			}
 			if len(via) > 0 && via[0].URL != nil {
+				if isOpenCodeGoChat(via[0].URL) && !isOpenCodeGoChat(req.URL) {
+					req.Header.Del(openCodeGoSessionHeader)
+				}
 				// Prevent remote upstreams from pivoting via redirect into loopback/private hosts
 				if !isLoopbackHostname(via[0].URL.Hostname()) && (isLoopbackHostname(req.URL.Hostname()) || isPrivateOrLocalHostname(req.URL.Hostname())) {
 					return fmt.Errorf("blocked cross-boundary redirect to local address %q", req.URL.Hostname())
