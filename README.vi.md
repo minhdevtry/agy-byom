@@ -119,7 +119,7 @@ Trình cài đặt tải [binary release mới nhất](https://github.com/minhde
 ### Dùng BYOM Studio
 
 1. Mở **BYOM Studio** → **Connect** và chọn một nguồn:
-   - **Add API provider:** chọn preset (OpenAI, OpenAI Responses, Anthropic, OpenRouter, DeepSeek, Groq, Together, Fireworks, Google AI Studio, Qwen, Z.ai/GLM, Kimi, Kiro, Ollama, LM Studio), nhập Base URL + API key, rồi bấm **Fetch models** và **Test** / **Test tools**.
+   - **Add API provider:** chọn preset (OpenAI, OpenAI Responses, Anthropic, OpenRouter, AI/ML API, DeepSeek, Groq, Together, Fireworks, Google AI Studio, Qwen, Z.ai/GLM, Kimi, Kiro, Ollama, LM Studio), nhập Base URL + API key, rồi bấm **Fetch models** và **Test** / **Test tools**.
    - **Kiro subscription:** bấm **+ Sign in to Kiro** (Google, GitHub, AWS Builder ID hoặc IAM Identity Center), dùng lại phiên đăng nhập `kiro-cli` / Kiro IDE sẵn có, hoặc dán API key `ksk_…`, rồi bấm **Fetch models**. Thẻ hiển thị gói của tài khoản và mức dùng credit trực tiếp (`163.47 / 1,000 credits · 16.3% used`) cùng thời điểm reset tiếp theo và nút **Refresh credits**; quota này cũng hiện trong `Usage`.
    - **Detect local:** quét localhost tìm các server Ollama, LM Studio, vLLM hoặc llama.cpp đang chạy.
    - **ChatGPT Sign-in:** **+ Add account** (hoặc **Import `~/.codex`**) → **Fetch & add models**; thêm nhiều tài khoản để xoay vòng tự động.
@@ -143,7 +143,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-Chạy `agy-byom presets --json` để xem đầy đủ các preset được hỗ trợ: Anthropic, OpenAI, OpenRouter, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode và Workers AI (dùng `--model` nếu preset chưa có model mặc định, và `--account-id` cho Workers AI).
+Chạy `agy-byom presets --json` để xem đầy đủ các preset được hỗ trợ: Anthropic, OpenAI, OpenRouter, AI/ML API, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode và Workers AI (dùng `--model` nếu preset chưa có model mặc định, và `--account-id` cho Workers AI).
 
 ## Proxy cho kết nối ra ngoài (tùy chọn)
 

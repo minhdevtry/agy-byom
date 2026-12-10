@@ -35,7 +35,7 @@
 | `agy-byom chatgpt status --json` | ChatGPT Subscription pool health and quotas |
 | `agy-byom sync-antigravity` | Re-apply integration across App 2.0, IDE, and CLI |
 
-Supported `--preset` values: `anthropic`, `openai`, `openai-responses`, `openrouter`, `deepseek`, `groq`, `together`, `fireworks`, `gemini`, `qwen`, `zai`, `kimi`, `kiro`, `ollama`, `lmstudio`, `chatgpt`.
+Supported `--preset` values: `anthropic`, `openai`, `openai-responses`, `openrouter`, `aimlapi`, `deepseek`, `groq`, `together`, `fireworks`, `gemini`, `qwen`, `zai`, `kimi`, `kiro`, `ollama`, `lmstudio`, `chatgpt`.
 
 ## Bug-report playbook (5 steps, strictly opt-in)
 
