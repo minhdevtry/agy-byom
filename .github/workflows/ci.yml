@@ -33,6 +33,7 @@ jobs:
             exit 1
           fi
           diff -ru --exclude=src plugin internal/plugin/dist
+          node scripts/build_studio.mjs --check
       - name: Vet
         run: go vet ./...
       - name: Test
@@ -40,6 +41,7 @@ jobs:
       - name: JS syntax
         run: |
           node --check plugin/sidecars/byom_studio/main.mjs
+          node --check scripts/build_studio.mjs
       - name: Shell syntax
         if: runner.os != 'Windows'
         shell: bash
