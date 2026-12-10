@@ -1573,6 +1573,7 @@
         <div class="mut" style="margin-bottom:8px;" data-i18n="provider.add_desc">Pick a preset or scan local runtimes, then enter its Base URL and API key.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <select id="preset-select" aria-label="API provider preset" data-i18n-aria-label="provider.preset_aria" style="flex:1;min-width:170px;">
+            <option value="aimlapi">AI/ML API (api.aimlapi.com/v1)</option>
             <option value="openai">OpenAI (Chat Completions)</option>
             <option value="openai-responses">OpenAI (Responses API / GPT-5+)</option>
             <option value="anthropic">Anthropic Messages API (/v1/messages)</option>
@@ -5206,6 +5207,7 @@ function addProviderPreset(kind) {
     anthropic: { id: 'anthropic-' + n, name: 'Anthropic ' + n, api: 'anthropic-messages', auth: 'apiKey', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-4-5' },
     openai: { id: 'openai-' + n, name: 'OpenAI ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1' },
     'openai-responses': { id: 'openai-resp-' + n, name: 'OpenAI Responses ' + n, api: 'openai-responses', auth: 'bearer', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.4' },
+    aimlapi: { id: 'aimlapi-' + n, name: 'AI/ML API ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.aimlapi.com/v1', model: 'anthropic/claude-sonnet-4.6', reasoning: true, contextWindow: 200000, maxTokens: 64000 },
     openrouter: { id: 'openrouter-' + n, name: 'OpenRouter ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-sonnet-4.5' },
     deepseek: { id: 'deepseek-' + n, name: 'DeepSeek ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
     groq: { id: 'groq-' + n, name: 'Groq ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
