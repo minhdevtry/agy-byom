@@ -177,7 +177,7 @@ func TestTelemetrySummaryNeverStoresUpstreamEcho(t *testing.T) {
 		{http.StatusTooManyRequests, ClassQuota},
 		{0, ClassNetwork},
 	} {
-		got := telemetrySummary(tc.status, tc.class, echo)
+		got := telemetrySummary(tc.status, tc.class)
 		if strings.Contains(got, "CANARY") || strings.Contains(got, "SECRET_PROMPT") {
 			t.Fatalf("%s summary leaked upstream body: %q", tc.class, got)
 		}
@@ -185,10 +185,14 @@ func TestTelemetrySummaryNeverStoresUpstreamEcho(t *testing.T) {
 			t.Fatalf("%s returned empty summary", tc.class)
 		}
 	}
-	if got := telemetrySummary(http.StatusBadRequest, ClassContext, echo); !strings.Contains(got, "HTTP 400") {
+	class, _, _, _ := classifyUpstreamError(http.StatusBadRequest, upstreamFailure(http.StatusBadRequest, echo))
+	if got := telemetrySummary(http.StatusBadRequest, class); strings.Contains(got, "CANARY") || strings.Contains(got, "SECRET_PROMPT") {
+		t.Fatalf("classified summary leaked upstream body: %q", got)
+	}
+	if got := telemetrySummary(http.StatusBadRequest, ClassContext); !strings.Contains(got, "HTTP 400") {
 		t.Fatalf("expected HTTP status hint for 400 context error, got %q", got)
 	}
-	if got := telemetrySummary(0, ClassNetwork, echo); got != "upstream network error" {
+	if got := telemetrySummary(0, ClassNetwork); got != "upstream network error" {
 		t.Fatalf("transport error must map cleanly, got %q", got)
 	}
 }

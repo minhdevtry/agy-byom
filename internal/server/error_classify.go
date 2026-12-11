@@ -195,7 +195,7 @@ func clipMessage(s string) string {
 // upstream message. It maps each failure class to a fixed, sanitized label so
 // raw upstream text (which may echo prompts or credentials) never reaches
 // metrics.json or errors.jsonl.
-func telemetrySummary(statusCode int, class ErrorClass, _ string) string {
+func telemetrySummary(statusCode int, class ErrorClass) string {
 	var label string
 	switch class {
 	case ClassCanceled:

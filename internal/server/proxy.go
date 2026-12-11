@@ -145,7 +145,13 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		// way. Continuing would walk the whole fallback list, burn each provider's
 		// circuit breaker, and flood telemetry with thousands of phantom 504s
 		// inside a couple of milliseconds.
-		if r.Context().Err() != nil {
+		if ctxErr := r.Context().Err(); ctxErr != nil {
+			if !rootSet {
+				rootSet = true
+				rootStatus = upstreamContextStatus(ctxErr)
+				rootClass, rootSummary, _, _ = classifyUpstreamError(rootStatus, ctxErr)
+				rootRef = target.Ref
+			}
 			break
 		}
 		// #5 (context overflow): a fallback only helps if it can hold the prompt.
@@ -275,7 +281,11 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 
 		recordedStatus := statusCode
 		if recordedStatus == 0 {
-			recordedStatus = http.StatusBadGateway
+			if ctxErr := r.Context().Err(); ctxErr != nil {
+				recordedStatus = upstreamContextStatus(ctxErr)
+			} else {
+				recordedStatus = http.StatusBadGateway
+			}
 		}
 		if s.telemetry != nil {
 			s.telemetry.Record(telemetry.RequestEvent{
@@ -294,7 +304,7 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 				StatusCode:     recordedStatus,
 				LatencyMs:      latencyMs,
 				ErrorClass:     string(errClass),
-				Error:          string(errClass) + ": " + telemetrySummary(statusCode, errClass, errSummary),
+				Error:          string(errClass) + ": " + telemetrySummary(statusCode, errClass),
 			})
 		}
 
@@ -303,7 +313,13 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// The client is gone: the request is over, whatever the upstream said.
-		if r.Context().Err() != nil {
+		if ctxErr := r.Context().Err(); ctxErr != nil {
+			if !rootSet {
+				rootSet = true
+				rootStatus = upstreamContextStatus(ctxErr)
+				rootClass, rootSummary, _, _ = classifyUpstreamError(rootStatus, ctxErr)
+				rootRef = target.Ref
+			}
 			break
 		}
 		if isCtxOverflow && target.Model.ContextWindow > failedContextWindow {
@@ -319,7 +335,7 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
-		if !shouldFallbackOnStatus(cfg.Routing, statusCode, lastErr) {
+		if !shouldFallbackStatus(cfg.Routing, statusCode, lastErr, isCtxOverflow) {
 			break
 		}
 	}
@@ -329,7 +345,11 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		finalStatus = lastStatus
 	}
 	if finalStatus < 400 {
-		finalStatus = http.StatusBadGateway
+		if ctxErr := r.Context().Err(); ctxErr != nil {
+			finalStatus = upstreamContextStatus(ctxErr)
+		} else {
+			finalStatus = http.StatusBadGateway
+		}
 	}
 	role := strings.TrimSpace(subagentMode)
 	if role == "" {
@@ -348,7 +368,7 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 				RootModelRef:   rootRef,
 				RootClass:      string(rootClass),
 				RootStatus:     rootStatus,
-				RootSummary:    telemetrySummary(rootStatus, rootClass, rootSummary),
+				RootSummary:    telemetrySummary(rootStatus, rootClass),
 				Attempts:       len(chain),
 				SkippedBreaker: len(skipped),
 				SkippedContext: skippedContext,
@@ -810,7 +830,7 @@ func (s *Server) executeOpenAITarget(
 		if try < retries {
 			select {
 			case <-ctx.Done():
-				return http.StatusGatewayTimeout, 0, protocol.UsageSnapshot{}, ctx.Err()
+				return upstreamContextStatus(ctx.Err()), 0, protocol.UsageSnapshot{}, ctx.Err()
 			case <-time.After(time.Duration(250*(try+1)) * time.Millisecond):
 			}
 		}
@@ -1140,10 +1160,10 @@ func (s *Server) executeResponsesOnce(
 		}
 	}
 	if reqErr != nil {
-		netErr := fmt.Errorf("upstream network error (%s): %w", target.Provider.ID, reqErr)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			netErr = ctxErr
+			return upstreamContextStatus(ctxErr), 0, protocol.UsageSnapshot{}, ctxErr
 		}
+		netErr := fmt.Errorf("upstream network error (%s): %w", target.Provider.ID, reqErr)
 		if isSIWC {
 			return http.StatusBadGateway, 0, protocol.UsageSnapshot{}, &accountUpstreamFailure{Status: 0, Err: netErr}
 		}
@@ -1161,11 +1181,7 @@ func (s *Server) executeResponsesOnce(
 				Err:        auth.FormatSIWCError(resp.StatusCode, errBody),
 			}
 		}
-		msg := strings.TrimSpace(string(errBody))
-		if len(msg) > 400 {
-			msg = msg[:400]
-		}
-		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, msg)
+		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, parseUpstreamErrorMessage(string(errBody)))
 	}
 
 	if !isStream {
@@ -1456,6 +1472,8 @@ func writeGeminiError(w http.ResponseWriter, code int, msg string) {
 		status = "NOT_FOUND"
 	case http.StatusTooManyRequests:
 		status = "RESOURCE_EXHAUSTED"
+	case statusClientClosedRequest:
+		status = "CANCELLED"
 	case http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusGatewayTimeout:
 		status = "UNAVAILABLE"
 	}
@@ -1531,9 +1549,11 @@ func isGoogleOpenAICompatBase(baseURL string) bool {
 // (408, 429), and context-budget overflows always continue; configured
 // routing.fallbackOnStatuses extends those defaults.
 func shouldFallbackOnStatus(routing config.RoutingConfig, statusCode int, callErr error) bool {
-	if errors.Is(callErr, protocol.ErrContextBudgetExceeded) {
-		return true
-	}
+	_, _, isCtxOverflow, _ := classifyUpstreamError(statusCode, callErr)
+	return shouldFallbackStatus(routing, statusCode, callErr, isCtxOverflow)
+}
+
+func shouldFallbackStatus(routing config.RoutingConfig, statusCode int, callErr error, isCtxOverflow bool) bool {
 	// A canceled client or an expired deadline is terminal: every remaining
 	// target would fail the same way and only burn breakers.
 	if errors.Is(callErr, context.Canceled) || statusCode == statusClientClosedRequest {
@@ -1542,7 +1562,7 @@ func shouldFallbackOnStatus(routing config.RoutingConfig, statusCode int, callEr
 	// Context overflow must fail over even when the operator did not list 400 as
 	// fallback-worthy: the next model may hold the prompt. Moderation refusals
 	// remain governed by routing.fallbackOnStatuses while staying breaker-neutral.
-	if _, _, isCtxOverflow, _ := classifyUpstreamError(statusCode, callErr); isCtxOverflow {
+	if isCtxOverflow || errors.Is(callErr, protocol.ErrContextBudgetExceeded) {
 		return true
 	}
 	if statusCode == 0 || statusCode >= 500 {

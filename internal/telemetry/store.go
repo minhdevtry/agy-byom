@@ -249,6 +249,9 @@ func sanitizeEstimatedCosts(st *persistedState) {
 }
 
 func (s *Store) Record(ev RequestEvent) {
+	if s == nil {
+		return
+	}
 	ev.EstimatedCostUSD = SanitizeEstimatedCost(ev.EstimatedCostUSD)
 	if ev.Timestamp.IsZero() {
 		ev.Timestamp = time.Now().UTC()

@@ -83,6 +83,11 @@ func TestRecordErrorWithoutFilePathIsNoop(t *testing.T) {
 	nilStore.RecordError(ErrorRecord{ID: "req_test_nil"})
 }
 
+func TestRecordNilStoreIsNoop(t *testing.T) {
+	var nilStore *Store
+	nilStore.Record(RequestEvent{ID: "req_test_nil", ModelRef: "prov/model"})
+}
+
 func TestRecordErrorCreatesMissingParentDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "telemetry")
 	store := NewStore(dir)

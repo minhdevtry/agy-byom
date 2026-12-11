@@ -501,20 +501,26 @@ func mergeTransferredRouting(dst *RoutingConfig, src RoutingConfig) {
 	if src.SubagentRoutingEnabled != nil {
 		dst.SubagentRoutingEnabled = boolPtr(*src.SubagentRoutingEnabled)
 	}
-	seen := make(map[string]bool)
-	for _, ref := range dst.FallbackOrder {
-		seen[ref] = true
-	}
-	for _, ref := range src.FallbackOrder {
-		if !seen[ref] {
-			dst.FallbackOrder = append(dst.FallbackOrder, ref)
-			seen[ref] = true
-		}
-	}
+	dst.FallbackOrder = appendUniqueStrings(dst.FallbackOrder, src.FallbackOrder)
+	dst.FallbackOnStatuses = appendUniqueStrings(dst.FallbackOnStatuses, src.FallbackOnStatuses)
 	dst.BackgroundGuard = dst.BackgroundGuard || src.BackgroundGuard
 	dst.MultimodalAutoRoute = dst.MultimodalAutoRoute || src.MultimodalAutoRoute
 	dst.FallbackEnabled = dst.FallbackEnabled || src.FallbackEnabled
 	dst.PromptCacheControl = dst.PromptCacheControl || src.PromptCacheControl
+}
+
+func appendUniqueStrings(dst, src []string) []string {
+	seen := make(map[string]bool, len(dst)+len(src))
+	for _, s := range dst {
+		seen[s] = true
+	}
+	for _, s := range src {
+		if !seen[s] {
+			dst = append(dst, s)
+			seen[s] = true
+		}
+	}
+	return dst
 }
 
 func (s *Store) writeAtomic(cfg Config) error {
