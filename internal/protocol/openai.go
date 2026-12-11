@@ -7,10 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"slices"
+	"regexp"
 	"sort"
 	"strings"
-	"unicode"
 
 	"agy-byom/internal/config"
 )
@@ -114,14 +113,12 @@ func (e *openAIToolExtra) signature() string {
 	return ""
 }
 
-// A deployment ID can be opaque, so also check the configured alias and
-// display name before sending Google's extension to a Chat provider.
+// Match Gemini at the start of a name token, optionally followed by a version
+// (e.g. "gemini3pro"). A digit before Gemini is still part of the same token.
+var geminiChatName = regexp.MustCompile(`(?i)(^|[^\pL\pN])gemini($|[^\pL])`)
+
 func geminiChatTarget(m config.ModelConfig) bool {
-	names := strings.ToLower(m.ID + " " + m.Alias + " " + m.Name)
-	words := strings.FieldsFunc(names, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
-	})
-	return slices.Contains(words, "gemini")
+	return geminiChatName.MatchString(m.ID + " " + m.Alias + " " + m.Name)
 }
 
 type OpenAIFunctionCall struct {
