@@ -188,6 +188,18 @@ func (c *ReplayCache) lookupOpenAIReasoning(sessionScope, targetRef, callID, nam
 	return ""
 }
 
+// Remember that this provider/model emitted Google's Chat extension. This
+// also identifies deployments whose configured names do not mention Gemini.
+func (c *ReplayCache) markGoogleChatSignatures(targetRef string) {
+	if targetRef != "" {
+		c.put("openai:google-signatures:"+targetRef, []byte{1})
+	}
+}
+
+func (c *ReplayCache) hasGoogleChatSignatures(targetRef string) bool {
+	return targetRef != "" && len(c.get("openai:google-signatures:"+targetRef)) != 0
+}
+
 func (c *ReplayCache) storeThinking(text, sig string) {
 	if text == "" || sig == "" {
 		return
