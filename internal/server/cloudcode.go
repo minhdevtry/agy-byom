@@ -454,7 +454,10 @@ func planBYOMCatalogModels(cfg config.Config, useGrouped bool, occupiedKeys map[
 			continue
 		}
 		for _, m := range p.Models {
-			if !m.Enabled {
+			// Hidden models stay resolvable by the router (fallbackOrder,
+			// tierMap, subagentRoutes, explicit refs) but are never emitted
+			// into the Antigravity catalog.
+			if !m.Enabled || m.Hidden {
 				continue
 			}
 			levels := pickDisplayThinkingLevels(m)

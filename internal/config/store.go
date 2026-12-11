@@ -799,6 +799,7 @@ func cloneConfig(cfg Config) Config {
 		}
 	}
 	out.Routing.FallbackOrder = cloneStrings(cfg.Routing.FallbackOrder)
+	out.Routing.FallbackOnStatuses = cloneStrings(cfg.Routing.FallbackOnStatuses)
 	out.Antigravity.ExtraOrchestrators = cloneStrings(cfg.Antigravity.ExtraOrchestrators)
 	out.Antigravity.SyncedModels = cloneStrings(cfg.Antigravity.SyncedModels)
 	return out

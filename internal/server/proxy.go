@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,8 +129,39 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 	var lastErr error
 	var lastStatus int
 	var skipped []string
+	var skippedContext int
+	var chain []telemetry.FallbackAttempt
+	var rootClass ErrorClass
+	var rootStatus int
+	var rootRef, rootSummary string
+	rootSet := false
+	failedContextWindow := 0
+	failedPayloadEndpoints := map[string]bool{}
+	payloadErrAttempts := 0
 
 	for attemptIdx, target := range targets {
+		// #1 (fallback storm): once the client has gone away or the request
+		// deadline expired, every remaining attempt is guaranteed to fail the same
+		// way. Continuing would walk the whole fallback list, burn each provider's
+		// circuit breaker, and flood telemetry with thousands of phantom 504s
+		// inside a couple of milliseconds.
+		if r.Context().Err() != nil {
+			break
+		}
+		// #5 (context overflow): a fallback only helps if it can hold the prompt.
+		// Candidates whose window is not larger than the one that just overflowed
+		// cannot succeed, so they are skipped instead of being tried and failed.
+		if failedContextWindow > 0 && target.Model.ContextWindow > 0 && target.Model.ContextWindow <= failedContextWindow {
+			skippedContext++
+			continue
+		}
+		// #1b (fallback storm): a payload error is a property of the request, not
+		// of the target. Every other key and model served by the same endpoint
+		// will reject it identically, so those are skipped instead of burning
+		// the whole fallback list on one bad parameter.
+		if len(failedPayloadEndpoints) > 0 && failedPayloadEndpoints[providerEndpointKey(target.Provider)] {
+			continue
+		}
 		fallbackUsed := attemptIdx > 0
 		if fallbackUsed && !s.guard.AllowProvider(target.Provider.ID) {
 			// Breaker open for this fallback: skip it without counting an
@@ -210,14 +242,32 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		safeErr := redactProviderSecrets(callErr.Error(), target.Provider)
 		lastErr = errors.New(safeErr)
 		lastStatus = statusCode
+		errClass, errSummary, isCtxOverflow, isModeration := classifyUpstreamError(statusCode, callErr)
+		if !rootSet {
+			rootSet = true
+			rootClass = errClass
+			rootStatus = statusCode
+			rootRef = target.Ref
+			rootSummary = errSummary
+		}
+		chain = append(chain, telemetry.FallbackAttempt{
+			ModelRef:   target.Ref,
+			Class:      string(errClass),
+			StatusCode: statusCode,
+			LatencyMs:  latencyMs,
+		})
 
-		if r.Context().Err() == nil && (statusCode == 0 || statusCode >= 500 || statusCode == http.StatusTooManyRequests ||
+		// #5/#6: a prompt that is too large or was refused by moderation is not
+		// the provider's fault. Tripping its breaker would shut out a healthy
+		// provider for every later request that could have fit.
+		if r.Context().Err() == nil && !isCtxOverflow && !isModeration && (statusCode == 0 || statusCode >= 500 || statusCode == http.StatusTooManyRequests ||
 			(errors.Is(callErr, errStreamCommitted) && !errors.Is(callErr, context.Canceled))) && !isAccountPoolCooldown(target, callErr) {
-			s.guard.RecordFailure(target.Provider.ID, sanitizeTelemetryError(statusCode, safeErr))
+			s.guard.RecordFailure(target.Provider.ID, string(errClass)+": "+sanitizeTelemetryError(statusCode, safeErr))
 		} else {
-			// Neutral terminal outcomes (non-retryable 4xx, client cancellation):
-			// neither a provider failure nor a success. Still release any
-			// half-open probe slot so the provider is not excluded forever.
+			// Neutral terminal outcomes (non-retryable 4xx, client cancellation,
+			// context overflow, moderation): neither a provider failure nor a
+			// success. Still release any half-open probe slot so the provider is
+			// not excluded forever.
 			s.guard.RecordNeutral(target.Provider.ID)
 		}
 
@@ -240,22 +290,68 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 			FallbackUsed:   fallbackUsed,
 			StatusCode:     recordedStatus,
 			LatencyMs:      latencyMs,
-			Error:          sanitizeTelemetryError(recordedStatus, safeErr),
+			ErrorClass:     string(errClass),
+			Error:          string(errClass) + ": " + telemetrySummary(statusCode, errClass, errSummary),
 		})
 
 		// If headers were already committed to the client stream, we cannot retry/fallback.
 		if errors.Is(callErr, errStreamCommitted) {
 			return
 		}
-		// Only fallback on transient/upstream failures, not client 400 validation errors
-		// (except context-budget exceeded on a smaller primary model, which may fit a larger fallback).
-		if statusCode >= 400 && statusCode < 500 && statusCode != http.StatusTooManyRequests && statusCode != http.StatusRequestTimeout && !errors.Is(callErr, protocol.ErrContextBudgetExceeded) {
+		// The client is gone: the request is over, whatever the upstream said.
+		if r.Context().Err() != nil {
+			break
+		}
+		if isCtxOverflow && target.Model.ContextWindow > failedContextWindow {
+			failedContextWindow = target.Model.ContextWindow
+		}
+		// Fallback policy is operator-configurable via routing.fallbackOnStatuses.
+		// Empty policy keeps the historical behavior: transport errors, 5xx,
+		// 429, 408 and context-budget overflow onto a larger fallback.
+		if isPayloadErrorClass(errClass) {
+			failedPayloadEndpoints[providerEndpointKey(target.Provider)] = true
+			payloadErrAttempts++
+			if payloadErrAttempts >= maxPayloadErrorAttempts {
+				break
+			}
+		}
+		if !shouldFallbackOnStatus(cfg.Routing, statusCode, callErr) {
 			break
 		}
 	}
 
-	if lastStatus < 400 {
-		lastStatus = http.StatusBadGateway
+	finalStatus := rootStatus
+	if finalStatus == 0 {
+		finalStatus = lastStatus
+	}
+	if finalStatus < 400 {
+		finalStatus = http.StatusBadGateway
+	}
+	role := strings.TrimSpace(subagentMode)
+	if role == "" {
+		role = strings.TrimSpace(plan.Primary.Reason)
+	}
+	if role == "" {
+		role = "direct"
+	}
+	if rootSet {
+		s.telemetry.RecordError(telemetry.ErrorRecord{
+			ID:             reqID,
+			Timestamp:      time.Now().UTC(),
+			RequestedModel: requestedModel,
+			Role:           role,
+			RootModelRef:   rootRef,
+			RootClass:      string(rootClass),
+			RootStatus:     rootStatus,
+			RootSummary:    telemetrySummary(rootStatus, rootClass, rootSummary),
+			Attempts:       len(chain),
+			SkippedBreaker: len(skipped),
+			SkippedContext: skippedContext,
+			LatencyMs:      time.Since(start).Milliseconds(),
+			Chain:          chain,
+		})
+		writeGeminiError(w, finalStatus, formatUserFacingError(role, rootRef, rootClass, finalStatus, rootSummary, len(chain), len(skipped), skippedContext))
+		return
 	}
 	msg := "all upstream targets failed"
 	if lastErr != nil {
@@ -264,7 +360,7 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 	if len(skipped) > 0 {
 		msg += " (skipped, breaker open: " + strings.Join(skipped, ", ") + ")"
 	}
-	writeGeminiError(w, lastStatus, msg)
+	writeGeminiError(w, finalStatus, msg)
 }
 
 var errStreamCommitted = errors.New("stream already committed to client")
@@ -429,24 +525,23 @@ func (s *Server) executeAnthropicTarget(
 		if try < retries {
 			select {
 			case <-ctx.Done():
-				return http.StatusGatewayTimeout, 0, protocol.UsageSnapshot{}, ctx.Err()
+				return upstreamContextStatus(ctx.Err()), 0, protocol.UsageSnapshot{}, ctx.Err()
 			case <-time.After(time.Duration(250*(try+1)) * time.Millisecond):
 			}
 		}
 	}
 
 	if reqErr != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return upstreamContextStatus(ctxErr), 0, protocol.UsageSnapshot{}, ctxErr
+		}
 		return http.StatusBadGateway, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream network error (%s): %w", target.Provider.ID, reqErr)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		msg := strings.TrimSpace(string(errBody))
-		if len(msg) > 400 {
-			msg = msg[:400]
-		}
-		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, msg)
+		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, parseUpstreamErrorMessage(string(errBody)))
 	}
 
 	// Unary response
@@ -539,7 +634,9 @@ func (s *Server) handleListModels(w http.ResponseWriter, _ *http.Request) {
 			continue
 		}
 		for _, m := range p.Models {
-			if !m.Enabled {
+			// Hidden models stay routable but must not leak into Gemini model
+			// discovery, the same way they are omitted from the BYOM catalog.
+			if !m.Enabled || m.Hidden {
 				continue
 			}
 			alias := m.Alias
@@ -645,12 +742,17 @@ func (s *Server) executeOpenAITarget(
 	if len(approxTokens) > 0 {
 		approxInputTokens = approxTokens[0]
 	}
+	baseURL, err := config.ExpandProviderURL(target.Provider.BaseURL, target.Provider.AccountID)
+	if err != nil {
+		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
+	}
 	oReq, err := protocol.GeminiToOpenAI(gReq, protocol.TranslateOptions{
-		Model:             target.Model,
-		Stream:            isStream,
-		EffortOverride:    target.EffortOverride,
-		TargetRef:         target.Ref,
-		ApproxInputTokens: approxInputTokens,
+		Model:              target.Model,
+		Stream:             isStream,
+		EffortOverride:     target.EffortOverride,
+		TargetRef:          target.Ref,
+		ApproxInputTokens:  approxInputTokens,
+		GoogleOpenAICompat: isGoogleOpenAICompatBase(baseURL),
 	})
 	if err != nil {
 		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
@@ -661,11 +763,6 @@ func (s *Server) executeOpenAITarget(
 	payload, err := json.Marshal(oReq)
 	if err != nil {
 		return http.StatusInternalServerError, 0, protocol.UsageSnapshot{}, err
-	}
-
-	baseURL, err := config.ExpandProviderURL(target.Provider.BaseURL, target.Provider.AccountID)
-	if err != nil {
-		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
 	}
 	endpoint := buildOpenAIChatURL(baseURL)
 	var opencodeSession string
@@ -713,17 +810,16 @@ func (s *Server) executeOpenAITarget(
 		}
 	}
 	if reqErr != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return upstreamContextStatus(ctxErr), 0, protocol.UsageSnapshot{}, ctxErr
+		}
 		return http.StatusBadGateway, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream network error (%s): %w", target.Provider.ID, reqErr)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		msg := strings.TrimSpace(string(errBody))
-		if len(msg) > 400 {
-			msg = msg[:400]
-		}
-		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, msg)
+		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, parseUpstreamErrorMessage(string(errBody)))
 	}
 
 	if !isStream {
@@ -1033,12 +1129,15 @@ func (s *Server) executeResponsesOnce(
 		}
 		select {
 		case <-ctx.Done():
-			return http.StatusGatewayTimeout, 0, protocol.UsageSnapshot{}, ctx.Err()
+			return upstreamContextStatus(ctx.Err()), 0, protocol.UsageSnapshot{}, ctx.Err()
 		case <-time.After(time.Duration(250*(try+1)) * time.Millisecond):
 		}
 	}
 	if reqErr != nil {
 		netErr := fmt.Errorf("upstream network error (%s): %w", target.Provider.ID, reqErr)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			netErr = ctxErr
+		}
 		if isSIWC {
 			return http.StatusBadGateway, 0, protocol.UsageSnapshot{}, &accountUpstreamFailure{Status: 0, Err: netErr}
 		}
@@ -1367,4 +1466,95 @@ func newRequestID() string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	return "req_" + hex.EncodeToString(b[:])
+}
+
+// defaultFallbackStatuses are the transient upstream outcomes the gateway has
+// always failed over on when no explicit routing.fallbackOnStatuses is set.
+var defaultFallbackStatuses = map[int]bool{
+	http.StatusRequestTimeout:  true,
+	http.StatusTooManyRequests: true,
+}
+
+// maxPayloadErrorAttempts bounds how many targets a request-level failure may
+// visit. One alternative endpoint is worth trying (a provider-specific rejection
+// is not necessarily shared); beyond that the prompt itself is the problem and
+// every extra attempt only burns quota and trips breakers.
+const maxPayloadErrorAttempts = 2
+
+// isPayloadErrorClass reports whether the failure is a property of the request
+// rather than of the provider that rejected it.
+func isPayloadErrorClass(c ErrorClass) bool {
+	return c == ClassBadRequest || c == ClassThoughtSig || c == ClassToolProto
+}
+
+// providerEndpointKey collapses every key, account and model served by the same
+// endpoint+protocol into one identity, so a request-level failure skips the rest
+// of that endpoint in a single decision instead of once per alias.
+func providerEndpointKey(p config.ProviderConfig) string {
+	host := strings.TrimSpace(p.BaseURL)
+	if u, err := url.Parse(host); err == nil && u.Hostname() != "" {
+		host = strings.ToLower(u.Hostname())
+	}
+	return p.API + "|" + host
+}
+
+// isGoogleOpenAICompatBase reports whether baseURL is the vendor endpoint whose
+// OpenAI-compatible surface re-reads tool-call thought signatures from the
+// non-standard extra_content.google.thought_signature field. Other
+// OpenAI-compatible endpoints reject that field, so it stays off by default.
+func isGoogleOpenAICompatBase(baseURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(u.Hostname(), "generativelanguage.googleapis.com")
+}
+
+// shouldFallbackOnStatus reports whether the current attempt may continue to
+// the next fallback target. A zero statusCode means a transport error, and any
+// 5xx or context-budget overflow always continues: the primary model may
+// simply be too small for the prompt, independent of the operator's policy.
+func shouldFallbackOnStatus(routing config.RoutingConfig, statusCode int, callErr error) bool {
+	if errors.Is(callErr, protocol.ErrContextBudgetExceeded) {
+		return true
+	}
+	// A canceled client or an expired deadline is terminal: every remaining
+	// target would fail the same way and only burn breakers.
+	if errors.Is(callErr, context.Canceled) || statusCode == statusClientClosedRequest {
+		return false
+	}
+	// Context overflow and moderation refusal must fail over even when the
+	// operator did not list 400 as fallback-worthy: the next model may hold the
+	// prompt, and a refusal is not a reason to keep hammering the same target.
+	if _, _, isCtxOverflow, isModeration := classifyUpstreamError(statusCode, callErr); isCtxOverflow || isModeration {
+		return true
+	}
+	if statusCode == 0 || statusCode >= 500 {
+		return true
+	}
+	if statusCode < 400 {
+		return false
+	}
+	if len(routing.FallbackOnStatuses) == 0 {
+		return defaultFallbackStatuses[statusCode]
+	}
+	for _, token := range routing.FallbackOnStatuses {
+		switch token {
+		case "any":
+			return true
+		case "4xx":
+			if statusCode >= 400 && statusCode <= 499 {
+				return true
+			}
+		case "5xx":
+			if statusCode >= 500 && statusCode <= 599 {
+				return true
+			}
+		default:
+			if code, err := strconv.Atoi(token); err == nil && code == statusCode {
+				return true
+			}
+		}
+	}
+	return false
 }

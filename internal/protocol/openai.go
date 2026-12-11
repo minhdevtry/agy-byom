@@ -59,10 +59,24 @@ type OpenAIFunction struct {
 }
 
 type OpenAIToolCall struct {
-	Index    *int               `json:"index,omitempty"`
-	ID       string             `json:"id,omitempty"`
-	Type     string             `json:"type,omitempty"` // "function"
-	Function OpenAIFunctionCall `json:"function"`
+	Index        *int                `json:"index,omitempty"`
+	ID           string              `json:"id,omitempty"`
+	Type         string              `json:"type,omitempty"` // "function"
+	Function     OpenAIFunctionCall  `json:"function"`
+	ExtraContent *OpenAIToolCallExtra `json:"extra_content,omitempty"`
+}
+
+// OpenAIToolCallExtra carries provider-specific metadata attached to a tool
+// call. Google's OpenAI-compatible endpoint uses it to hand back the Gemini
+// thought signature that must be echoed on the next turn; dropping it makes
+// the follow-up request fail with HTTP 400 ("Function call is missing a
+// thought_signature in functionCall parts").
+type OpenAIToolCallExtra struct {
+	Google *OpenAIGoogleExtra `json:"google,omitempty"`
+}
+
+type OpenAIGoogleExtra struct {
+	ThoughtSignature string `json:"thought_signature,omitempty"`
 }
 
 type OpenAIFunctionCall struct {
@@ -289,12 +303,13 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 					argBytes = []byte("{}")
 				}
 				toolCalls = append(toolCalls, OpenAIToolCall{
-					ID:   cid,
-					Type: "function",
+					ID:       cid,
+					Type:     "function",
 					Function: OpenAIFunctionCall{
 						Name:      p.FunctionCall.Name,
 						Arguments: string(argBytes),
 					},
+					ExtraContent: googleToolCallExtra(p.ThoughtSignature, opts.GoogleOpenAICompat),
 				})
 			case p.FunctionResponse != nil:
 				cid := strings.TrimSpace(p.FunctionResponse.ID)
@@ -392,6 +407,34 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 	return out, nil
 }
 
+// googleToolCallExtra builds the `extra_content` block Google's OpenAI-compatible
+// endpoint requires on every tool call it will be asked about again. A genuine
+// signature is forwarded verbatim; the bridge's own synthetic signatures (and an
+// absent one) become Google's documented "skip validation" sentinel, because the
+// upstream cannot verify a signature it did not mint.
+func googleToolCallExtra(sig string, enabled bool) *OpenAIToolCallExtra {
+	if !enabled {
+		return nil
+	}
+	trimmed := strings.TrimSpace(sig)
+	if IsPlaceholderThoughtSignature(trimmed) || IsBYOMSyntheticThoughtSignature(trimmed) {
+		trimmed = rawPlaceholderThoughtSignature
+	}
+	return &OpenAIToolCallExtra{Google: &OpenAIGoogleExtra{ThoughtSignature: trimmed}}
+}
+
+// thoughtSignatureForGeminiPart returns the signature to expose on a Gemini
+// part produced from an OpenAI-compatible response. A provider-supplied native
+// signature wins; otherwise the placeholder keeps the Gemini client happy.
+func thoughtSignatureForGeminiPart(extra *OpenAIToolCallExtra) string {
+	if extra != nil && extra.Google != nil {
+		if sig := strings.TrimSpace(extra.Google.ThoughtSignature); sig != "" {
+			return sig
+		}
+	}
+	return PlaceholderThoughtSignature
+}
+
 func mapOpenAIEffort(effort string) string {
 	switch strings.ToLower(strings.TrimSpace(effort)) {
 	case "minimal", "low":
@@ -464,10 +507,14 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 				args := decodeToolArgs(tc.Function.Arguments)
 				args = NormalizeOutgoingToolCall(tc.Function.Name, args, toolCtx)
 				cache.storeOpenAIReasoning(sessionScope, modelLabel, tc.ID, tc.Function.Name, args, thought)
+				callID := tc.ID
+				if strings.TrimSpace(callID) == "" {
+					callID = deterministicToolID(0, len(parts), len(parts), tc.Function.Name)
+				}
 				parts = append(parts, GeminiPart{
-					ThoughtSignature: PlaceholderThoughtSignature,
+					ThoughtSignature: thoughtSignatureForGeminiPart(tc.ExtraContent),
 					FunctionCall: &GeminiFunctionCall{
-						ID:   tc.ID,
+						ID:   callID,
 						Name: tc.Function.Name,
 						Args: args,
 					},
@@ -502,9 +549,10 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 	}
 	var usage UsageSnapshot
 	type accTool struct {
-		id   string
-		name string
-		args strings.Builder
+		id    string
+		name  string
+		args  strings.Builder
+		extra *OpenAIToolCallExtra
 	}
 	tools := map[int]*accTool{}
 	var finishReason string
@@ -623,6 +671,9 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 			if tc.Function.Arguments != "" {
 				at.args.WriteString(tc.Function.Arguments)
 			}
+			if tc.ExtraContent != nil && tc.ExtraContent.Google != nil && tc.ExtraContent.Google.ThoughtSignature != "" {
+				at.extra = tc.ExtraContent
+			}
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -652,6 +703,10 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 		args := decodeToolArgs(at.args.String())
 		args = NormalizeOutgoingToolCall(at.name, args, toolCtx)
 		cache.storeOpenAIReasoning(sessionScope, modelLabel, at.id, at.name, args, allThought.String())
+		callID := strings.TrimSpace(at.id)
+		if callID == "" {
+			callID = deterministicToolID(0, idx, idx, at.name)
+		}
 		if err := emitChunk(&GeminiResponse{
 			ResponseID:   usage.ResponseID,
 			ModelVersion: modelLabel,
@@ -660,8 +715,8 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 				Content: &GeminiContent{
 					Role: "model",
 					Parts: []GeminiPart{{
-						ThoughtSignature: PlaceholderThoughtSignature,
-						FunctionCall:     &GeminiFunctionCall{ID: at.id, Name: at.name, Args: args},
+						ThoughtSignature: thoughtSignatureForGeminiPart(at.extra),
+						FunctionCall:     &GeminiFunctionCall{ID: callID, Name: at.name, Args: args},
 					}},
 				},
 			}},
@@ -717,7 +772,7 @@ func sanitizeOpenAIMessages(messages []OpenAIMessage) []OpenAIMessage {
 			}
 			valid[i] = true
 		case "tool":
-			if m.ToolCallID != "" && activeIDs[m.ToolCallID] {
+			if m.ToolCallID != "" && activeIDs[m.ToolCallID] && !matchedIDs[m.ToolCallID] {
 				valid[i] = true
 				matchedIDs[m.ToolCallID] = true
 			}
