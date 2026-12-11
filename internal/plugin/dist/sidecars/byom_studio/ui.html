@@ -2031,6 +2031,8 @@ const I18N = {
     "catalog.empty_search": "No models match this search.",
     "catalog.empty_title": "No models added yet",
     "catalog.enable_aria": "Enable {model} on {provider}",
+    "catalog.hidden_badge": "Hidden",
+    "catalog.hidden_title": "Hidden from Antigravity model picker & discovery (routing/fallback only)",
     "catalog.open_connect": "Open Connect",
     "catalog.pending": "Pending",
     "catalog.provider_off": "Provider off",
@@ -2093,10 +2095,13 @@ const I18N = {
     "model.alias": "Alias",
     "model.all_added_toast": "All discovered models already added.",
     "model.already_exists": "Model {id} already exists.",
+    "model.badge_hidden": "hidden",
     "model.badge_reasoning": "reasoning",
     "model.badge_vision": "vision",
     "model.budget_tokens": "Budget tokens (if enabled)",
     "model.cap_executor": "Executor",
+    "model.cap_hidden": "Hidden (routing-only)",
+    "model.cap_hidden_title": "Keep enabled for routing/fallback without exposing in Antigravity picker or model discovery",
     "model.cap_image": "Image",
     "model.cap_orchestrator": "Orchestrator",
     "model.cap_preserve_reasoning": "Preserve reasoning_content",
@@ -2652,6 +2657,8 @@ const I18N = {
     "catalog.empty_search": "Không có model nào khớp từ khóa tìm kiếm.",
     "catalog.empty_title": "Chưa có model nào",
     "catalog.enable_aria": "Bật {model} trên {provider}",
+    "catalog.hidden_badge": "Ẩn",
+    "catalog.hidden_title": "Ẩn khỏi danh sách chọn model & discovery của Antigravity (chỉ dùng cho routing/fallback)",
     "catalog.open_connect": "Mở Kết nối",
     "catalog.pending": "Chờ áp dụng",
     "catalog.provider_off": "Provider đang tắt",
@@ -2714,10 +2721,13 @@ const I18N = {
     "model.alias": "Alias",
     "model.all_added_toast": "Tất cả model tìm thấy đã được thêm.",
     "model.already_exists": "Model {id} đã tồn tại.",
+    "model.badge_hidden": "ẩn",
     "model.badge_reasoning": "reasoning",
     "model.badge_vision": "vision",
     "model.budget_tokens": "Budget tokens (nếu bật)",
     "model.cap_executor": "Executor",
+    "model.cap_hidden": "Ẩn (chỉ routing)",
+    "model.cap_hidden_title": "Giữ bật cho routing/fallback nhưng không hiện trong danh sách chọn model hoặc discovery của Antigravity",
     "model.cap_image": "Hình ảnh",
     "model.cap_orchestrator": "Orchestrator",
     "model.cap_preserve_reasoning": "Giữ reasoning_content",
@@ -4005,7 +4015,7 @@ function renderAll(isBackgroundPoll = false) {
       a: state.config.antigravity,
       u: state.config.update,
       p: (state.config.providers || []).map((p) => [p.id, p.name, p.enabled, p.api, p.auth, p.accountId, p.baseUrl,
-        (p.models || []).map((m) => [m.id, m.name, m.enabled, m.inputs, m.reasoning, m.thinking, m.preserveReasoning, m.compactionEffort, m.systemPrompt, m.pricing])]),
+        (p.models || []).map((m) => [m.id, m.name, m.enabled, !!m.hidden, m.inputs, m.reasoning, m.thinking, m.preserveReasoning, m.compactionEffort, m.systemPrompt, m.pricing])]),
     });
     if (!formBusy && (!isBackgroundPoll || formSig !== state.lastFormSig)) {
       state.lastFormSig = formSig;
@@ -4082,7 +4092,7 @@ function renderModelCatalog() {
       const label = prefix + displayName;
       const labelOwners = providers.flatMap((provider) =>
         provider.enabled
-          ? (provider.models || []).filter((model) => model.enabled && (prefix + (model.name || model.id)) === label)
+          ? (provider.models || []).filter((model) => model.enabled && !model.hidden && (prefix + (model.name || model.id)) === label)
           : []
       );
       const currentlySynced = syncKeys.includes(label);
@@ -4099,6 +4109,9 @@ function renderModelCatalog() {
           (willRemoveFromSync ? '<span class="badge b-warn">' + esc(t('catalog.pending')) + '</span>' : '');
       } else if (!m.enabled) {
         statusBadge = willRemoveFromSync ? '<span class="badge b-warn">' + esc(t('catalog.pending')) + '</span>' : '';
+      } else if (m.hidden) {
+        statusBadge = '<span class="badge b-gray" title="' + esc(t('catalog.hidden_title')) + '">' + esc(t('catalog.hidden_badge')) + '</span>' +
+          (willRemoveFromSync ? '<span class="badge b-warn">' + esc(t('catalog.pending')) + '</span>' : '');
       } else if (!state.dirty && labelOwners.length > 1) {
         statusBadge = '<span class="badge b-warn" title="' + esc(t('catalog.duplicate_name_title')) + '">' + esc(t('catalog.duplicate_name')) + '</span>';
       } else if (state.dirty || !currentlySynced) {
@@ -5053,6 +5066,7 @@ function renderModelRow(p, m, mi) {
   const mode = m.thinking?.mode || (m.reasoning ? 'anthropic-adaptive' : 'off');
   const pills =
     '<span class="badge b-gray">' + fmt(m.contextWindow || 0) + '</span>' +
+    (m.hidden ? '<span class="badge b-gray">' + esc(t('model.badge_hidden')) + '</span>' : '') +
     (m.reasoning ? '<span class="badge b-gray">' + esc(t('model.badge_reasoning')) + '</span>' : '') +
     ((m.inputs || []).includes('image') ? '<span class="badge b-gray">' + esc(t('model.badge_vision')) + '</span>' : '');
   const testRes = test
@@ -5107,6 +5121,7 @@ function renderModelRow(p, m, mi) {
           '<label class="pill-chk"><input type="checkbox" class="m-in-vid" ' + ((m.inputs || []).includes('video') ? 'checked' : '') + ' /> ' + esc(t('model.cap_video')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-tools" ' + (m.supportsTools !== false ? 'checked' : '') + ' /> ' + esc(t('model.cap_tools')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-preserve-reasoning" ' + (m.preserveReasoning ? 'checked' : '') + ' /> ' + esc(t('model.cap_preserve_reasoning')) + '</label>' +
+          '<label class="pill-chk" title="' + esc(t('model.cap_hidden_title')) + '"><input type="checkbox" class="m-hidden" ' + (m.hidden ? 'checked' : '') + ' /> ' + esc(t('model.cap_hidden')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-role-orch" ' + (!m.roles?.length || m.roles.includes('orchestrator') ? 'checked' : '') + ' /> ' + esc(t('model.cap_orchestrator')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-role-exec" ' + (!m.roles?.length || m.roles.includes('executor') ? 'checked' : '') + ' /> ' + esc(t('model.cap_executor')) + '</label>' +
         '</div>' +
@@ -5240,6 +5255,7 @@ function bindProviderEvents() {
       m.inputs = ins.length ? ins : ['text'];
       m.supportsTools = box.querySelector('.m-tools').checked;
       m.preserveReasoning = !!box.querySelector('.m-preserve-reasoning')?.checked;
+      m.hidden = !!box.querySelector('.m-hidden')?.checked;
       m.systemPrompt = box.querySelector('.m-system-prompt').value;
       m.compactionEffort = box.querySelector('.m-compaction-effort').value;
       const priceKey = p.id + '::' + m.id;

@@ -2761,7 +2761,7 @@ function renderAll(isBackgroundPoll = false) {
       a: state.config.antigravity,
       u: state.config.update,
       p: (state.config.providers || []).map((p) => [p.id, p.name, p.enabled, p.api, p.auth, p.accountId, p.baseUrl,
-        (p.models || []).map((m) => [m.id, m.name, m.enabled, m.inputs, m.reasoning, m.thinking, m.preserveReasoning, m.compactionEffort, m.systemPrompt, m.pricing])]),
+        (p.models || []).map((m) => [m.id, m.name, m.enabled, !!m.hidden, m.inputs, m.reasoning, m.thinking, m.preserveReasoning, m.compactionEffort, m.systemPrompt, m.pricing])]),
     });
     if (!formBusy && (!isBackgroundPoll || formSig !== state.lastFormSig)) {
       state.lastFormSig = formSig;
@@ -2838,7 +2838,7 @@ function renderModelCatalog() {
       const label = prefix + displayName;
       const labelOwners = providers.flatMap((provider) =>
         provider.enabled
-          ? (provider.models || []).filter((model) => model.enabled && (prefix + (model.name || model.id)) === label)
+          ? (provider.models || []).filter((model) => model.enabled && !model.hidden && (prefix + (model.name || model.id)) === label)
           : []
       );
       const currentlySynced = syncKeys.includes(label);
@@ -2855,6 +2855,9 @@ function renderModelCatalog() {
           (willRemoveFromSync ? '<span class="badge b-warn">' + esc(t('catalog.pending')) + '</span>' : '');
       } else if (!m.enabled) {
         statusBadge = willRemoveFromSync ? '<span class="badge b-warn">' + esc(t('catalog.pending')) + '</span>' : '';
+      } else if (m.hidden) {
+        statusBadge = '<span class="badge b-gray" title="' + esc(t('catalog.hidden_title')) + '">' + esc(t('catalog.hidden_badge')) + '</span>' +
+          (willRemoveFromSync ? '<span class="badge b-warn">' + esc(t('catalog.pending')) + '</span>' : '');
       } else if (!state.dirty && labelOwners.length > 1) {
         statusBadge = '<span class="badge b-warn" title="' + esc(t('catalog.duplicate_name_title')) + '">' + esc(t('catalog.duplicate_name')) + '</span>';
       } else if (state.dirty || !currentlySynced) {
@@ -3809,6 +3812,7 @@ function renderModelRow(p, m, mi) {
   const mode = m.thinking?.mode || (m.reasoning ? 'anthropic-adaptive' : 'off');
   const pills =
     '<span class="badge b-gray">' + fmt(m.contextWindow || 0) + '</span>' +
+    (m.hidden ? '<span class="badge b-gray">' + esc(t('model.badge_hidden')) + '</span>' : '') +
     (m.reasoning ? '<span class="badge b-gray">' + esc(t('model.badge_reasoning')) + '</span>' : '') +
     ((m.inputs || []).includes('image') ? '<span class="badge b-gray">' + esc(t('model.badge_vision')) + '</span>' : '');
   const testRes = test
@@ -3863,6 +3867,7 @@ function renderModelRow(p, m, mi) {
           '<label class="pill-chk"><input type="checkbox" class="m-in-vid" ' + ((m.inputs || []).includes('video') ? 'checked' : '') + ' /> ' + esc(t('model.cap_video')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-tools" ' + (m.supportsTools !== false ? 'checked' : '') + ' /> ' + esc(t('model.cap_tools')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-preserve-reasoning" ' + (m.preserveReasoning ? 'checked' : '') + ' /> ' + esc(t('model.cap_preserve_reasoning')) + '</label>' +
+          '<label class="pill-chk" title="' + esc(t('model.cap_hidden_title')) + '"><input type="checkbox" class="m-hidden" ' + (m.hidden ? 'checked' : '') + ' /> ' + esc(t('model.cap_hidden')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-role-orch" ' + (!m.roles?.length || m.roles.includes('orchestrator') ? 'checked' : '') + ' /> ' + esc(t('model.cap_orchestrator')) + '</label>' +
           '<label class="pill-chk"><input type="checkbox" class="m-role-exec" ' + (!m.roles?.length || m.roles.includes('executor') ? 'checked' : '') + ' /> ' + esc(t('model.cap_executor')) + '</label>' +
         '</div>' +
@@ -3996,6 +4001,7 @@ function bindProviderEvents() {
       m.inputs = ins.length ? ins : ['text'];
       m.supportsTools = box.querySelector('.m-tools').checked;
       m.preserveReasoning = !!box.querySelector('.m-preserve-reasoning')?.checked;
+      m.hidden = !!box.querySelector('.m-hidden')?.checked;
       m.systemPrompt = box.querySelector('.m-system-prompt').value;
       m.compactionEffort = box.querySelector('.m-compaction-effort').value;
       const priceKey = p.id + '::' + m.id;
