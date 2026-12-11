@@ -361,19 +361,19 @@ type FallbackAttempt struct {
 // the last one is usually a downstream casualty of a cancellation and answers
 // the wrong question.
 type ErrorRecord struct {
-	ID              string            `json:"id"`
-	Timestamp       time.Time         `json:"timestamp"`
-	RequestedModel  string            `json:"requestedModel"`
-	Role            string            `json:"role,omitempty"`
-	RootModelRef    string            `json:"rootModelRef,omitempty"`
-	RootClass       string            `json:"rootClass,omitempty"`
-	RootStatus      int               `json:"rootStatus,omitempty"`
-	RootSummary     string            `json:"rootSummary,omitempty"`
-	Attempts        int               `json:"attempts"`
-	SkippedBreaker  int               `json:"skippedBreaker,omitempty"`
-	SkippedContext  int               `json:"skippedContext,omitempty"`
-	LatencyMs       int64             `json:"latencyMs"`
-	Chain           []FallbackAttempt `json:"chain,omitempty"`
+	ID             string            `json:"id"`
+	Timestamp      time.Time         `json:"timestamp"`
+	RequestedModel string            `json:"requestedModel"`
+	Role           string            `json:"role,omitempty"`
+	RootModelRef   string            `json:"rootModelRef,omitempty"`
+	RootClass      string            `json:"rootClass,omitempty"`
+	RootStatus     int               `json:"rootStatus,omitempty"`
+	RootSummary    string            `json:"rootSummary,omitempty"`
+	Attempts       int               `json:"attempts"`
+	SkippedBreaker int               `json:"skippedBreaker,omitempty"`
+	SkippedContext int               `json:"skippedContext,omitempty"`
+	LatencyMs      int64             `json:"latencyMs"`
+	Chain          []FallbackAttempt `json:"chain,omitempty"`
 }
 
 const errorsLogName = "errors.jsonl"
@@ -382,7 +382,7 @@ const errorsLogMaxBytes = 5 * 1024 * 1024
 // RecordError appends one JSON line to errors.jsonl next to metrics.json. It is
 // deliberately fire-and-forget: telemetry must never fail a user request.
 func (s *Store) RecordError(rec ErrorRecord) {
-	if s.filePath == "" {
+	if s == nil || s.filePath == "" {
 		return
 	}
 	if rec.Timestamp.IsZero() {
@@ -398,6 +398,7 @@ func (s *Store) RecordError(rec ErrorRecord) {
 	defer s.writeMu.Unlock()
 
 	path := filepath.Join(filepath.Dir(s.filePath), errorsLogName)
+	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	if info, statErr := os.Stat(path); statErr == nil && info.Size() >= errorsLogMaxBytes {
 		_ = os.Rename(path, path+".1")
 	}

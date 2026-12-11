@@ -57,6 +57,12 @@ func TestProviderEndpointKeyCollapsesKeysAndModels(t *testing.T) {
 	if providerEndpointKey(first) == providerEndpointKey(sameHostOtherAPI) {
 		t.Fatal("same host with a different protocol must not collapse")
 	}
+
+	localPortA := makeProvider("openai-compatible", endpointURL("http", "127.0.0.1:11434", "/v1"))
+	localPortB := makeProvider("openai-compatible", endpointURL("http", "127.0.0.1:1234", "/v1"))
+	if providerEndpointKey(localPortA) == providerEndpointKey(localPortB) {
+		t.Fatalf("distinct local ports must not collapse: %q vs %q", providerEndpointKey(localPortA), providerEndpointKey(localPortB))
+	}
 }
 
 func TestMaxPayloadErrorAttemptsIsBounded(t *testing.T) {

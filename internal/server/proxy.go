@@ -211,38 +211,40 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		}
 		if callErr == nil {
 			s.guard.RecordSuccess(target.Provider.ID)
-			s.telemetry.Record(telemetry.RequestEvent{
-				ID:                reqID,
-				Timestamp:         time.Now().UTC(),
-				RequestedModel:    requestedModel,
-				ProviderID:        target.Provider.ID,
-				AccountID:         accountID,
-				ModelID:           target.Model.ID,
-				ModelRef:          target.Ref,
-				RouteReason:       routeReason,
-				SubagentMode:      subagentMode,
-				Effort:            actualEffort,
-				Stream:            isStream,
-				FallbackUsed:      fallbackUsed,
-				StatusCode:        statusCode,
-				LatencyMs:         latencyMs,
-				TTFTMs:            ttftMs,
-				InputTokens:       usage.InputTokens,
-				OutputTokens:      usage.OutputTokens,
-				CacheReadTokens:   usage.CacheReadTokens,
-				CacheCreateTokens: usage.CacheCreationToken,
-				CacheUnknown:      usage.CacheUnknown,
-				EstimatedCostUSD:  estimatedCostUSD(target.Model.Pricing, usage),
-				ContextWindow:     target.Model.ContextWindow,
-			})
+			if s.telemetry != nil {
+				s.telemetry.Record(telemetry.RequestEvent{
+					ID:                reqID,
+					Timestamp:         time.Now().UTC(),
+					RequestedModel:    requestedModel,
+					ProviderID:        target.Provider.ID,
+					AccountID:         accountID,
+					ModelID:           target.Model.ID,
+					ModelRef:          target.Ref,
+					RouteReason:       routeReason,
+					SubagentMode:      subagentMode,
+					Effort:            actualEffort,
+					Stream:            isStream,
+					FallbackUsed:      fallbackUsed,
+					StatusCode:        statusCode,
+					LatencyMs:         latencyMs,
+					TTFTMs:            ttftMs,
+					InputTokens:       usage.InputTokens,
+					OutputTokens:      usage.OutputTokens,
+					CacheReadTokens:   usage.CacheReadTokens,
+					CacheCreateTokens: usage.CacheCreationToken,
+					CacheUnknown:      usage.CacheUnknown,
+					EstimatedCostUSD:  estimatedCostUSD(target.Model.Pricing, usage),
+					ContextWindow:     target.Model.ContextWindow,
+				})
+			}
 			return
 		}
 
-		// Redact any secrets before recording error
+		// Redact any secrets before classifying or recording error
 		safeErr := redactProviderSecrets(callErr.Error(), target.Provider)
-		lastErr = errors.New(safeErr)
+		lastErr = &redactedError{msg: safeErr, cause: callErr}
 		lastStatus = statusCode
-		errClass, errSummary, isCtxOverflow, isModeration := classifyUpstreamError(statusCode, callErr)
+		errClass, errSummary, isCtxOverflow, isModeration := classifyUpstreamError(statusCode, lastErr)
 		if !rootSet {
 			rootSet = true
 			rootClass = errClass
@@ -275,24 +277,26 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		if recordedStatus == 0 {
 			recordedStatus = http.StatusBadGateway
 		}
-		s.telemetry.Record(telemetry.RequestEvent{
-			ID:             reqID,
-			Timestamp:      time.Now().UTC(),
-			RequestedModel: requestedModel,
-			ProviderID:     target.Provider.ID,
-			AccountID:      accountID,
-			ModelID:        target.Model.ID,
-			ModelRef:       target.Ref,
-			RouteReason:    routeReason,
-			SubagentMode:   subagentMode,
-			Effort:         actualEffort,
-			Stream:         isStream,
-			FallbackUsed:   fallbackUsed,
-			StatusCode:     recordedStatus,
-			LatencyMs:      latencyMs,
-			ErrorClass:     string(errClass),
-			Error:          string(errClass) + ": " + telemetrySummary(statusCode, errClass, errSummary),
-		})
+		if s.telemetry != nil {
+			s.telemetry.Record(telemetry.RequestEvent{
+				ID:             reqID,
+				Timestamp:      time.Now().UTC(),
+				RequestedModel: requestedModel,
+				ProviderID:     target.Provider.ID,
+				AccountID:      accountID,
+				ModelID:        target.Model.ID,
+				ModelRef:       target.Ref,
+				RouteReason:    routeReason,
+				SubagentMode:   subagentMode,
+				Effort:         actualEffort,
+				Stream:         isStream,
+				FallbackUsed:   fallbackUsed,
+				StatusCode:     recordedStatus,
+				LatencyMs:      latencyMs,
+				ErrorClass:     string(errClass),
+				Error:          string(errClass) + ": " + telemetrySummary(statusCode, errClass, errSummary),
+			})
+		}
 
 		// If headers were already committed to the client stream, we cannot retry/fallback.
 		if errors.Is(callErr, errStreamCommitted) {
@@ -315,7 +319,7 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
-		if !shouldFallbackOnStatus(cfg.Routing, statusCode, callErr) {
+		if !shouldFallbackOnStatus(cfg.Routing, statusCode, lastErr) {
 			break
 		}
 	}
@@ -335,21 +339,23 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		role = "direct"
 	}
 	if rootSet {
-		s.telemetry.RecordError(telemetry.ErrorRecord{
-			ID:             reqID,
-			Timestamp:      time.Now().UTC(),
-			RequestedModel: requestedModel,
-			Role:           role,
-			RootModelRef:   rootRef,
-			RootClass:      string(rootClass),
-			RootStatus:     rootStatus,
-			RootSummary:    telemetrySummary(rootStatus, rootClass, rootSummary),
-			Attempts:       len(chain),
-			SkippedBreaker: len(skipped),
-			SkippedContext: skippedContext,
-			LatencyMs:      time.Since(start).Milliseconds(),
-			Chain:          chain,
-		})
+		if s.telemetry != nil {
+			s.telemetry.RecordError(telemetry.ErrorRecord{
+				ID:             reqID,
+				Timestamp:      time.Now().UTC(),
+				RequestedModel: requestedModel,
+				Role:           role,
+				RootModelRef:   rootRef,
+				RootClass:      string(rootClass),
+				RootStatus:     rootStatus,
+				RootSummary:    telemetrySummary(rootStatus, rootClass, rootSummary),
+				Attempts:       len(chain),
+				SkippedBreaker: len(skipped),
+				SkippedContext: skippedContext,
+				LatencyMs:      time.Since(start).Milliseconds(),
+				Chain:          chain,
+			})
+		}
 		writeGeminiError(w, finalStatus, formatUserFacingError(role, rootRef, rootClass, finalStatus, rootSummary, len(chain), len(skipped), skippedContext))
 		return
 	}
@@ -1487,13 +1493,23 @@ func isPayloadErrorClass(c ErrorClass) bool {
 	return c == ClassBadRequest || c == ClassThoughtSig || c == ClassToolProto
 }
 
+// redactedError wraps an upstream error with a secret-redacted message while
+// preserving sentinel errors for errors.Is/As unwrapping.
+type redactedError struct {
+	msg   string
+	cause error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.cause }
+
 // providerEndpointKey collapses every key, account and model served by the same
-// endpoint+protocol into one identity, so a request-level failure skips the rest
-// of that endpoint in a single decision instead of once per alias.
+// endpoint+protocol (preserving host:port) into one identity, so a request-level
+// failure skips the rest of that endpoint in a single decision instead of once per alias.
 func providerEndpointKey(p config.ProviderConfig) string {
 	host := strings.TrimSpace(p.BaseURL)
-	if u, err := url.Parse(host); err == nil && u.Hostname() != "" {
-		host = strings.ToLower(u.Hostname())
+	if u, err := url.Parse(host); err == nil && u.Host != "" {
+		host = strings.ToLower(u.Host)
 	}
 	return p.API + "|" + host
 }
@@ -1511,9 +1527,9 @@ func isGoogleOpenAICompatBase(baseURL string) bool {
 }
 
 // shouldFallbackOnStatus reports whether the current attempt may continue to
-// the next fallback target. A zero statusCode means a transport error, and any
-// 5xx or context-budget overflow always continues: the primary model may
-// simply be too small for the prompt, independent of the operator's policy.
+// the next fallback target. Transport errors (0), 5xx, default transient statuses
+// (408, 429), and context-budget overflows always continue; configured
+// routing.fallbackOnStatuses extends those defaults.
 func shouldFallbackOnStatus(routing config.RoutingConfig, statusCode int, callErr error) bool {
 	if errors.Is(callErr, protocol.ErrContextBudgetExceeded) {
 		return true
@@ -1523,10 +1539,10 @@ func shouldFallbackOnStatus(routing config.RoutingConfig, statusCode int, callEr
 	if errors.Is(callErr, context.Canceled) || statusCode == statusClientClosedRequest {
 		return false
 	}
-	// Context overflow and moderation refusal must fail over even when the
-	// operator did not list 400 as fallback-worthy: the next model may hold the
-	// prompt, and a refusal is not a reason to keep hammering the same target.
-	if _, _, isCtxOverflow, isModeration := classifyUpstreamError(statusCode, callErr); isCtxOverflow || isModeration {
+	// Context overflow must fail over even when the operator did not list 400 as
+	// fallback-worthy: the next model may hold the prompt. Moderation refusals
+	// remain governed by routing.fallbackOnStatuses while staying breaker-neutral.
+	if _, _, isCtxOverflow, _ := classifyUpstreamError(statusCode, callErr); isCtxOverflow {
 		return true
 	}
 	if statusCode == 0 || statusCode >= 500 {
@@ -1535,8 +1551,11 @@ func shouldFallbackOnStatus(routing config.RoutingConfig, statusCode int, callEr
 	if statusCode < 400 {
 		return false
 	}
+	if defaultFallbackStatuses[statusCode] {
+		return true
+	}
 	if len(routing.FallbackOnStatuses) == 0 {
-		return defaultFallbackStatuses[statusCode]
+		return false
 	}
 	for _, token := range routing.FallbackOnStatuses {
 		switch token {

@@ -160,20 +160,36 @@ func TestFormatUserFacingErrorOmitsEmptyTail(t *testing.T) {
 }
 
 // TestTelemetrySummaryNeverStoresUpstreamEcho guards the redaction contract: a
-// prompt echoed back in a rejection body must not land in metrics.json or errors.jsonl.
+// prompt echoed back in a rejection body must never land in metrics.json or errors.jsonl
+// for any failure class.
 func TestTelemetrySummaryNeverStoresUpstreamEcho(t *testing.T) {
 	echo := "invalid request echoing SECRET_PROMPT_CANARY_XYZ"
-	if got := telemetrySummary(http.StatusBadRequest, ClassBadRequest, echo); got != "upstream HTTP 400" {
-		t.Fatalf("untrusted class must collapse to status only, got %q", got)
+	for _, tc := range []struct {
+		status int
+		class  ErrorClass
+	}{
+		{http.StatusBadRequest, ClassBadRequest},
+		{http.StatusUnauthorized, ClassAuth},
+		{http.StatusBadRequest, ClassContext},
+		{http.StatusBadRequest, ClassModeration},
+		{http.StatusBadRequest, ClassThoughtSig},
+		{http.StatusBadRequest, ClassToolProto},
+		{http.StatusTooManyRequests, ClassQuota},
+		{0, ClassNetwork},
+	} {
+		got := telemetrySummary(tc.status, tc.class, echo)
+		if strings.Contains(got, "CANARY") || strings.Contains(got, "SECRET_PROMPT") {
+			t.Fatalf("%s summary leaked upstream body: %q", tc.class, got)
+		}
+		if got == "" {
+			t.Fatalf("%s returned empty summary", tc.class)
+		}
 	}
-	if got := telemetrySummary(http.StatusUnauthorized, ClassAuth, echo); strings.Contains(got, "CANARY") {
-		t.Fatalf("auth summary leaked upstream body: %q", got)
+	if got := telemetrySummary(http.StatusBadRequest, ClassContext, echo); !strings.Contains(got, "HTTP 400") {
+		t.Fatalf("expected HTTP status hint for 400 context error, got %q", got)
 	}
-	if got := telemetrySummary(http.StatusBadRequest, ClassContext, "prompt is too long"); got != "prompt is too long" {
-		t.Fatalf("self-describing class must keep its sentence, got %q", got)
-	}
-	if got := telemetrySummary(0, ClassNetwork, ""); got != "upstream request failed" {
-		t.Fatalf("transport error without text must be described, got %q", got)
+	if got := telemetrySummary(0, ClassNetwork, echo); got != "upstream network error" {
+		t.Fatalf("transport error must map cleanly, got %q", got)
 	}
 }
 
@@ -199,15 +215,18 @@ func TestShouldFallbackOnStatusStopsOnCancellation(t *testing.T) {
 	}
 }
 
-func TestShouldFallbackOnStatusForcesContextAndModeration(t *testing.T) {
+func TestShouldFallbackOnStatusContextOverflowVsModeration(t *testing.T) {
 	routing := fiveXXRouting()
 	ctxErr := upstreamFailure(http.StatusBadRequest, "exceed_context_size_error")
 	if !shouldFallbackOnStatus(routing, http.StatusBadRequest, ctxErr) {
 		t.Fatal("context overflow must fail over even when 400 is not fallback-worthy")
 	}
 	modErr := upstreamFailure(http.StatusBadRequest, "data_inspection_failed")
-	if !shouldFallbackOnStatus(routing, http.StatusBadRequest, modErr) {
-		t.Fatal("moderation refusal must fail over to another target")
+	if shouldFallbackOnStatus(routing, http.StatusBadRequest, modErr) {
+		t.Fatal("moderation refusal must not force failover when 400 is not opted in")
+	}
+	if !shouldFallbackOnStatus(anyStatusRouting(), http.StatusBadRequest, modErr) {
+		t.Fatal("moderation refusal should still fail over when 400/any is opted in")
 	}
 	thoughtErr := upstreamFailure(http.StatusBadRequest, "missing thought_signature")
 	if shouldFallbackOnStatus(routing, http.StatusBadRequest, thoughtErr) {

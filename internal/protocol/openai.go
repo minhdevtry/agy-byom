@@ -59,10 +59,10 @@ type OpenAIFunction struct {
 }
 
 type OpenAIToolCall struct {
-	Index        *int                `json:"index,omitempty"`
-	ID           string              `json:"id,omitempty"`
-	Type         string              `json:"type,omitempty"` // "function"
-	Function     OpenAIFunctionCall  `json:"function"`
+	Index        *int                 `json:"index,omitempty"`
+	ID           string               `json:"id,omitempty"`
+	Type         string               `json:"type,omitempty"` // "function"
+	Function     OpenAIFunctionCall   `json:"function"`
 	ExtraContent *OpenAIToolCallExtra `json:"extra_content,omitempty"`
 }
 
@@ -303,8 +303,8 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 					argBytes = []byte("{}")
 				}
 				toolCalls = append(toolCalls, OpenAIToolCall{
-					ID:       cid,
-					Type:     "function",
+					ID:   cid,
+					Type: "function",
 					Function: OpenAIFunctionCall{
 						Name:      p.FunctionCall.Name,
 						Arguments: string(argBytes),
@@ -506,11 +506,11 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 			for _, tc := range ch.Message.ToolCalls {
 				args := decodeToolArgs(tc.Function.Arguments)
 				args = NormalizeOutgoingToolCall(tc.Function.Name, args, toolCtx)
-				cache.storeOpenAIReasoning(sessionScope, modelLabel, tc.ID, tc.Function.Name, args, thought)
-				callID := tc.ID
-				if strings.TrimSpace(callID) == "" {
+				callID := strings.TrimSpace(tc.ID)
+				if callID == "" {
 					callID = deterministicToolID(0, len(parts), len(parts), tc.Function.Name)
 				}
+				cache.storeOpenAIReasoning(sessionScope, modelLabel, callID, tc.Function.Name, args, thought)
 				parts = append(parts, GeminiPart{
 					ThoughtSignature: thoughtSignatureForGeminiPart(tc.ExtraContent),
 					FunctionCall: &GeminiFunctionCall{
@@ -702,11 +702,11 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 		}
 		args := decodeToolArgs(at.args.String())
 		args = NormalizeOutgoingToolCall(at.name, args, toolCtx)
-		cache.storeOpenAIReasoning(sessionScope, modelLabel, at.id, at.name, args, allThought.String())
 		callID := strings.TrimSpace(at.id)
 		if callID == "" {
 			callID = deterministicToolID(0, idx, idx, at.name)
 		}
+		cache.storeOpenAIReasoning(sessionScope, modelLabel, callID, at.name, args, allThought.String())
 		if err := emitChunk(&GeminiResponse{
 			ResponseID:   usage.ResponseID,
 			ModelVersion: modelLabel,

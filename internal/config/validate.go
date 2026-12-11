@@ -466,7 +466,7 @@ func isMetadataHost(hostname string) bool {
 // routing.fallbackOnStatuses.
 var allowedFallbackStatusTokens = map[string]bool{
 	"any": true,
-	"1xx": true, "2xx": true, "3xx": true, "4xx": true, "5xx": true,
+	"4xx": true, "5xx": true,
 }
 
 // normalizeFallbackOnStatuses lowercases, trims, dedupes and validates the
@@ -491,8 +491,8 @@ func normalizeFallbackOnStatuses(in []string) ([]string, error) {
 			continue
 		}
 		code, err := strconv.Atoi(token)
-		if err != nil || code < 100 || code > 599 {
-			return nil, fmt.Errorf("routing.fallbackOnStatuses has invalid entry %q (want 100-599, 4xx, 5xx or any)", raw)
+		if err != nil || code < 400 || code > 599 {
+			return nil, fmt.Errorf("routing.fallbackOnStatuses has invalid entry %q (want 400-599, 4xx, 5xx or any)", raw)
 		}
 		canonical := strconv.Itoa(code)
 		if !seen[canonical] {

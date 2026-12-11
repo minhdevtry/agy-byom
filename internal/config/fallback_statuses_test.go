@@ -19,7 +19,7 @@ func TestNormalizeFallbackOnStatuses(t *testing.T) {
 }
 
 func TestNormalizeFallbackOnStatusesRejectsGarbage(t *testing.T) {
-	for _, bad := range []string{"abc", "42", "600", "402x"} {
+	for _, bad := range []string{"abc", "42", "600", "402x", "1xx", "2xx", "3xx", "200", "302"} {
 		if _, err := normalizeFallbackOnStatuses([]string{bad}); err == nil {
 			t.Fatalf("expected %q to be rejected", bad)
 		}

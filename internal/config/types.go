@@ -113,7 +113,7 @@ type ModelConfig struct {
 	Name              string              `json:"name"`  // Human-readable name
 	Enabled           bool                `json:"enabled"`
 	Hidden            bool                `json:"hidden,omitempty"` // Keep routable (fallbackOrder/tierMap/subagentRoutes) but omit from the Antigravity catalog and settings.json
-	Inputs            []string            `json:"inputs"` // ["text"], ["text","image","video"]
+	Inputs            []string            `json:"inputs"`           // ["text"], ["text","image","video"]
 	Reasoning         bool                `json:"reasoning"`
 	Thinking          ThinkingConfig      `json:"thinking"`
 	ContextWindow     int                 `json:"contextWindow"`
@@ -169,9 +169,9 @@ type RoutingConfig struct {
 	MultimodalAutoRoute    bool                           `json:"multimodalAutoRoute"` // Auto-route image/video requests to multimodal model
 	MultimodalModel        string                         `json:"multimodalModel"`     // e.g., "qwen/qwen4-max"
 	FallbackEnabled        bool                           `json:"fallbackEnabled"`
-	FallbackOrder          []string                       `json:"fallbackOrder"`      // Ordered list of "provider/model"
+	FallbackOrder          []string                       `json:"fallbackOrder"`                // Ordered list of "provider/model"
 	FallbackOnStatuses     []string                       `json:"fallbackOnStatuses,omitempty"` // Extra upstream statuses that continue to the next fallback: "400".."599", "4xx", "5xx", "any". Empty keeps transport errors, 5xx, 429, 408 and context-budget overflow
-	PromptCacheControl     bool                           `json:"promptCacheControl"` // Inject Anthropic ephemeral cache_control breakpoints
+	PromptCacheControl     bool                           `json:"promptCacheControl"`           // Inject Anthropic ephemeral cache_control breakpoints
 }
 
 type GuardrailConfig struct {

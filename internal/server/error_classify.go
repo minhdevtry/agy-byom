@@ -115,7 +115,7 @@ func containsAny(haystack string, needles []string) bool {
 // parseUpstreamErrorMessage extracts the human-readable message from an upstream
 // error body. Providers wrap the same sentence in a dozen shapes: a bare
 // {"error":{"message":...}}, a one-element JSON array of that object (Google),
-// an SSE ``data: {...}`` line, or plain text. Truncating the raw body by bytes
+// an SSE “data: {...}“ line, or plain text. Truncating the raw body by bytes
 // (the old behaviour) cut JSON mid-token and produced messages like `"statu`.
 func parseUpstreamErrorMessage(raw string) string {
 	body := strings.TrimSpace(raw)
@@ -191,34 +191,39 @@ func clipMessage(s string) string {
 	return strings.TrimRight(s[:cut], " ,.;:") + "..."
 }
 
-// safeSummaries are the classes whose parsed upstream message describes the
-// failure itself ("prompt is too long", "flagged by moderation") rather than
-// echoing request content. For every other class the raw upstream text may
-// contain prompt or tool payload, so it is replaced by a status-only string
-// before it can reach metrics.json or errors.jsonl.
-var safeSummaries = map[ErrorClass]bool{
-	ClassContext:    true,
-	ClassModeration: true,
-	ClassThoughtSig: true,
-	ClassToolProto:  true,
-	ClassQuota:      true,
-}
-
 // telemetrySummary is the only entry point persisted telemetry may use for an
-// upstream message. It keeps the diagnostic sentence for failures that describe
-// themselves and falls back to the status-only form for everything else.
-func telemetrySummary(statusCode int, class ErrorClass, summary string) string {
-	trimmed := collapseWhitespace(strings.TrimSpace(summary))
-	if trimmed != "" && safeSummaries[class] {
-		return clipMessage(trimmed)
-	}
-	if statusCode >= 400 {
-		return fmt.Sprintf("upstream HTTP %d", statusCode)
-	}
-	if trimmed == "" {
+// upstream message. It maps each failure class to a fixed, sanitized label so
+// raw upstream text (which may echo prompts or credentials) never reaches
+// metrics.json or errors.jsonl.
+func telemetrySummary(statusCode int, class ErrorClass, _ string) string {
+	var label string
+	switch class {
+	case ClassCanceled:
+		return "client canceled the request"
+	case ClassTimeout:
+		label = "upstream timeout"
+	case ClassNetwork:
+		return "upstream network error"
+	case ClassContext:
+		label = "context window exceeded"
+	case ClassModeration:
+		label = "moderation refusal"
+	case ClassThoughtSig:
+		label = "missing thought signature"
+	case ClassToolProto:
+		label = "tool protocol mismatch"
+	case ClassQuota:
+		label = "quota or rate limit exceeded"
+	default:
+		if statusCode >= 400 {
+			return fmt.Sprintf("upstream HTTP %d", statusCode)
+		}
 		return "upstream request failed"
 	}
-	return clipMessage(trimmed)
+	if statusCode >= 400 {
+		return fmt.Sprintf("%s (HTTP %d)", label, statusCode)
+	}
+	return label
 }
 
 // classifyUpstreamError buckets a failed attempt. isContextOverflow and

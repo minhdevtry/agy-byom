@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGoogleToolCallExtraGatesOnCompatFlag(t *testing.T) {
@@ -294,5 +295,69 @@ func TestSanitizeOpenAIMessagesKeepsLastTurnPairing(t *testing.T) {
 		if out[i].Role != "tool" {
 			t.Fatalf("reply %d must stay a tool message, got %q", i, out[i].Role)
 		}
+	}
+}
+
+func TestOpenAIToGeminiStoresReasoningUnderSynthesizedCallID(t *testing.T) {
+	toolCtx := &ToolResponseContext{SessionScope: "sess-1"}
+
+	// Unary path: blank upstream tool ID gets a deterministic callID, and
+	// reasoning must be cached under that synthesized callID.
+	unaryCache := NewReplayCache(16, 1<<20, time.Minute)
+	resp := unaryWithToolCalls(toolCallWithoutID("lookup"))
+	resp.Choices[0].Message.ReasoningContent = "unary chain of thought"
+	out, _ := OpenAIUnaryToGemini(resp, "model-a", unaryCache, toolCtx)
+	var unaryCallID string
+	for _, p := range out.Candidates[0].Content.Parts {
+		if p.FunctionCall != nil {
+			unaryCallID = p.FunctionCall.ID
+		}
+	}
+	if unaryCallID == "" {
+		t.Fatal("expected synthesized unary call ID")
+	}
+	idKey, _ := openAIReasoningKeys("sess-1", "model-a", unaryCallID, "", nil)
+	if got := string(unaryCache.get(idKey)); got != "unary chain of thought" {
+		t.Fatalf("unary reasoning id-key cache lookup failed for %q: got %q", unaryCallID, got)
+	}
+
+	// Streaming path: blank upstream tool ID must also cache reasoning under
+	// the synthesized callID.
+	streamCache := NewReplayCache(16, 1<<20, time.Minute)
+	idx := 0
+	call := toolCallWithoutID("lookup")
+	call.Index = &idx
+	delta := &OpenAIRespMsg{
+		Role:             "assistant",
+		ReasoningContent: "stream chain of thought",
+		ToolCalls:        []OpenAIToolCall{call},
+	}
+	event := OpenAIResponse{
+		ID:      "resp_cache_test",
+		Model:   "model-a",
+		Choices: []OpenAIChoice{{Index: 0, Delta: delta, FinishReason: "tool_calls"}},
+	}
+	stream := sseLine(t, event) + "data: [DONE]\n\n"
+	var streamCallID string
+	emit := func(chunk *GeminiResponse) error {
+		if len(chunk.Candidates) == 0 || chunk.Candidates[0].Content == nil {
+			return nil
+		}
+		for _, p := range chunk.Candidates[0].Content.Parts {
+			if p.FunctionCall != nil {
+				streamCallID = p.FunctionCall.ID
+			}
+		}
+		return nil
+	}
+	if _, err := StreamOpenAIToGemini(strings.NewReader(stream), "model-a", emit, streamCache, toolCtx); err != nil {
+		t.Fatalf("stream translate: %v", err)
+	}
+	if streamCallID == "" {
+		t.Fatal("expected synthesized stream call ID")
+	}
+	streamIDKey, _ := openAIReasoningKeys("sess-1", "model-a", streamCallID, "", nil)
+	if got := string(streamCache.get(streamIDKey)); got != "stream chain of thought" {
+		t.Fatalf("stream reasoning id-key cache lookup failed for %q: got %q", streamCallID, got)
 	}
 }

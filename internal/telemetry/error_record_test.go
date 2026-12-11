@@ -78,6 +78,19 @@ func TestRecordErrorAppendsJSONLines(t *testing.T) {
 func TestRecordErrorWithoutFilePathIsNoop(t *testing.T) {
 	store := NewStore("")
 	store.RecordError(ErrorRecord{ID: "req_test_noop"})
+
+	var nilStore *Store
+	nilStore.RecordError(ErrorRecord{ID: "req_test_nil"})
+}
+
+func TestRecordErrorCreatesMissingParentDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "nested", "telemetry")
+	store := NewStore(dir)
+	store.RecordError(ErrorRecord{ID: "req_test_mkdir"})
+
+	if _, err := os.Stat(filepath.Join(dir, errorsLogName)); err != nil {
+		t.Fatalf("expected errors.jsonl to be created in new dir: %v", err)
+	}
 }
 
 func TestRecordErrorRotatesAtSizeCap(t *testing.T) {

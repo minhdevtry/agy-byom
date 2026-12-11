@@ -85,7 +85,9 @@ func TestShouldFallbackOnStatus(t *testing.T) {
 		{"class 4xx", []string{"4xx"}, 418, true},
 		{"class 5xx", []string{"5xx"}, 503, true},
 		{"any", []string{"any"}, 400, true},
-		{"explicit list excludes 429", []string{"402"}, 429, false},
+		{"explicit list keeps default 429", []string{"402"}, 429, true},
+		{"explicit list keeps default 408", []string{"402"}, 408, true},
+		{"explicit list excludes 403", []string{"402"}, 403, false},
 		{"explicit list excludes 400", []string{"402"}, 400, false},
 	}
 	for _, tc := range tests {
