@@ -51,11 +51,12 @@ try {
             # Windows PowerShell 5.1 returns .Content as byte[], and splitting
             # that yields integers, so no checksum line ever matches (#34).
             $Sums = if ($RawSums -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($RawSums) } else { [string]$RawSums }
+            $Sums = $Sums.TrimStart([char]0xFEFF)
         } catch {
             throw "Could not download $BaseUrl/SHA256SUMS.txt - refusing to install an unverified binary. Set `$env:AGY_BYOM_SKIP_CHECKSUM = '1' to skip verification (not recommended). Original error: $_"
         }
         # Match the exact asset name in field 2 (same semantics as get.sh).
-        $Line = ($Sums -split "`n") |
+        $Line = ($Sums -split "\r?\n") |
             ForEach-Object { $_.Trim() } |
             Where-Object {
                 $Fields = $_ -split "\s+", 2
