@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -143,5 +145,65 @@ func TestServerGetConfigMasksProxyPasswordAndReloadEndpointRefreshes(t *testing.
 	}
 	if got := srv.store.Get().Server.ProxyURL; got != "http://127.0.0.1:7890" {
 		t.Fatalf("after /api/v1/reload, store proxyUrl = %q, want http://127.0.0.1:7890", got)
+	}
+}
+
+func TestServerHTTPClientHonorsProxyEnvWhenUnset(t *testing.T) {
+	// Go's net/http caches process proxy environment variables once via sync.Once,
+	// so run the server client probe in an isolated subprocess.
+	const child = "AGY_BYOM_TEST_SERVER_PROXY_ENV_CHILD"
+	if os.Getenv(child) != "1" {
+		var mu sync.Mutex
+		var hits []string
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			hits = append(hits, r.Method+" "+r.URL.String())
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{}`))
+		}))
+		defer proxy.Close()
+
+		t.Setenv(child, "1")
+		t.Setenv("HTTP_PROXY", proxy.URL)
+		t.Setenv("http_proxy", proxy.URL)
+		t.Setenv("HTTPS_PROXY", "")
+		t.Setenv("https_proxy", "")
+		t.Setenv("ALL_PROXY", "")
+		t.Setenv("all_proxy", "")
+		t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+		t.Setenv("no_proxy", "127.0.0.1,localhost")
+		t.Setenv("REQUEST_METHOD", "")
+
+		cmd := exec.Command(os.Args[0], "-test.run=^TestServerHTTPClientHonorsProxyEnvWhenUnset$")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("proxy env child failed: %v\n%s", err, out)
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		if len(hits) != 1 || !strings.Contains(hits[0], "/v1internal:loadCodeAssist") {
+			t.Fatalf("expected proxy to receive /v1internal:loadCodeAssist, got %v", hits)
+		}
+		return
+	}
+
+	home := t.TempDir()
+	isolateServerTestUserEnv(t, home)
+	cfgPath := filepath.Join(home, ".config", "agy-byom", "config.json")
+	store, err := config.NewStore(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tel := telemetry.NewStore(filepath.Join(home, ".config", "agy-byom", "data"))
+	srv := New(store, tel)
+
+	resp, err := srv.httpClient.Post("http://cloudcode.example.invalid/v1internal:loadCodeAssist", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatalf("srv.httpClient.Post via HTTP_PROXY: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
 }
