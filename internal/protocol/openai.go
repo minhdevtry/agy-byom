@@ -2,11 +2,17 @@ package protocol
 
 import (
 	"bufio"
+	"cmp"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
+
+	"agy-byom/internal/config"
 )
 
 // OpenAIRequest models an OpenAI-compatible /v1/chat/completions request.
@@ -59,10 +65,46 @@ type OpenAIFunction struct {
 }
 
 type OpenAIToolCall struct {
-	Index    *int               `json:"index,omitempty"`
-	ID       string             `json:"id,omitempty"`
-	Type     string             `json:"type,omitempty"` // "function"
-	Function OpenAIFunctionCall `json:"function"`
+	Index        *int               `json:"index,omitempty"`
+	ID           string             `json:"id,omitempty"`
+	Type         string             `json:"type,omitempty"` // "function"
+	Function     OpenAIFunctionCall `json:"function"`
+	ExtraContent *openAIToolExtra   `json:"extra_content,omitempty"`
+}
+
+// Google's Chat Completions dialect carries the Gemini Part signature on
+// the individual tool call (only some calls in a parallel batch are signed).
+type openAIToolExtra struct {
+	Google struct {
+		ThoughtSignature string `json:"thought_signature,omitempty"`
+	} `json:"google"`
+}
+
+// Gemini clients decode Part.thoughtSignature as bytes. Only forward base64
+// signatures, excluding the bridge's placeholder and legacy replay envelopes.
+func replayableGoogleSignature(sig string) bool {
+	if IsPlaceholderThoughtSignature(sig) {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(sig)
+	return err == nil && len(raw) != 0 && string(raw) != rawPlaceholderThoughtSignature && !hasBYOMSignaturePrefix(string(raw))
+}
+
+func (e *openAIToolExtra) signature() string {
+	if e != nil && replayableGoogleSignature(e.Google.ThoughtSignature) {
+		return e.Google.ThoughtSignature
+	}
+	return ""
+}
+
+// A deployment ID can be opaque, so also check the configured alias and
+// display name before sending Google's extension to a Chat provider.
+func geminiChatTarget(m config.ModelConfig) bool {
+	names := strings.ToLower(m.ID + " " + m.Alias + " " + m.Name)
+	words := strings.FieldsFunc(names, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	})
+	return slices.Contains(words, "gemini")
 }
 
 type OpenAIFunctionCall struct {
@@ -134,6 +176,7 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 	}
 
 	maxOut := resolveMaxOutputTokens(req, opts)
+	googleToolSignatures := geminiChatTarget(opts.Model)
 	toolCtx := NewToolResponseContext(req)
 	cache := opts.ReplayCache
 	if cache == nil {
@@ -288,14 +331,19 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 				if len(argBytes) == 0 || string(argBytes) == "null" {
 					argBytes = []byte("{}")
 				}
-				toolCalls = append(toolCalls, OpenAIToolCall{
+				tc := OpenAIToolCall{
 					ID:   cid,
 					Type: "function",
 					Function: OpenAIFunctionCall{
 						Name:      p.FunctionCall.Name,
 						Arguments: string(argBytes),
 					},
-				})
+				}
+				if googleToolSignatures && replayableGoogleSignature(p.ThoughtSignature) {
+					tc.ExtraContent = &openAIToolExtra{}
+					tc.ExtraContent.Google.ThoughtSignature = p.ThoughtSignature
+				}
+				toolCalls = append(toolCalls, tc)
 			case p.FunctionResponse != nil:
 				cid := strings.TrimSpace(p.FunctionResponse.ID)
 				if cid == "" {
@@ -465,7 +513,7 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 				args = NormalizeOutgoingToolCall(tc.Function.Name, args, toolCtx)
 				cache.storeOpenAIReasoning(sessionScope, modelLabel, tc.ID, tc.Function.Name, args, thought)
 				parts = append(parts, GeminiPart{
-					ThoughtSignature: PlaceholderThoughtSignature,
+					ThoughtSignature: cmp.Or(tc.ExtraContent.signature(), PlaceholderThoughtSignature),
 					FunctionCall: &GeminiFunctionCall{
 						ID:   tc.ID,
 						Name: tc.Function.Name,
@@ -502,9 +550,10 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 	}
 	var usage UsageSnapshot
 	type accTool struct {
-		id   string
-		name string
-		args strings.Builder
+		id        string
+		name      string
+		args      strings.Builder
+		signature string
 	}
 	tools := map[int]*accTool{}
 	var finishReason string
@@ -623,6 +672,9 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 			if tc.Function.Arguments != "" {
 				at.args.WriteString(tc.Function.Arguments)
 			}
+			if sig := tc.ExtraContent.signature(); sig != "" {
+				at.signature = sig
+			}
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -660,7 +712,7 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 				Content: &GeminiContent{
 					Role: "model",
 					Parts: []GeminiPart{{
-						ThoughtSignature: PlaceholderThoughtSignature,
+						ThoughtSignature: cmp.Or(at.signature, PlaceholderThoughtSignature),
 						FunctionCall:     &GeminiFunctionCall{ID: at.id, Name: at.name, Args: args},
 					}},
 				},
