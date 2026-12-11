@@ -269,6 +269,16 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 	}
 
 	// 3. Conversation contents -> OpenAI messages
+	// All signed calls in this history go to the same upstream. Defer the
+	// capability lookup until the first signature and reuse it for the rest.
+	var checked, supported bool
+	supportsGoogleSignatures := func() bool {
+		if !checked {
+			supported = geminiChatTarget(opts.Model) || cache.hasGoogleChatSignatures(opts.TargetRef, opts.ChatEndpoint)
+			checked = true
+		}
+		return supported
+	}
 	pendingCalls := map[string][]string{}
 	callSeq := 0
 	for msgIdx, c := range req.Contents {
@@ -355,7 +365,7 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 						Arguments: string(argBytes),
 					},
 				}
-				if replayableGoogleSignature(p.ThoughtSignature) && (geminiChatTarget(opts.Model) || cache.hasGoogleChatSignatures(opts.TargetRef)) {
+				if replayableGoogleSignature(p.ThoughtSignature) && supportsGoogleSignatures() {
 					tc.ExtraContent = &openAIToolExtra{}
 					tc.ExtraContent.Google.ThoughtSignature = p.ThoughtSignature
 				}
@@ -488,9 +498,10 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 	if cache == nil {
 		cache = DefaultReplayCache
 	}
-	var sessionScope string
+	var sessionScope, chatEndpoint string
 	if toolCtx != nil {
 		sessionScope = toolCtx.SessionScope
+		chatEndpoint = toolCtx.ChatEndpoint
 	}
 	var usage UsageSnapshot
 	usage.ResponseID = resp.ID
@@ -530,7 +541,7 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 				cache.storeOpenAIReasoning(sessionScope, modelLabel, tc.ID, tc.Function.Name, args, thought)
 				sig := tc.ExtraContent.signature()
 				if sig != "" {
-					cache.markGoogleChatSignatures(modelLabel)
+					cache.markGoogleChatSignatures(modelLabel, chatEndpoint)
 				}
 				parts = append(parts, GeminiPart{
 					ThoughtSignature: cmp.Or(sig, PlaceholderThoughtSignature),
@@ -564,9 +575,10 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 	if cache == nil {
 		cache = DefaultReplayCache
 	}
-	var sessionScope string
+	var sessionScope, chatEndpoint string
 	if toolCtx != nil {
 		sessionScope = toolCtx.SessionScope
+		chatEndpoint = toolCtx.ChatEndpoint
 	}
 	var usage UsageSnapshot
 	type accTool struct {
@@ -725,7 +737,7 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 		args = NormalizeOutgoingToolCall(at.name, args, toolCtx)
 		cache.storeOpenAIReasoning(sessionScope, modelLabel, at.id, at.name, args, allThought.String())
 		if at.signature != "" {
-			cache.markGoogleChatSignatures(modelLabel)
+			cache.markGoogleChatSignatures(modelLabel, chatEndpoint)
 		}
 		if err := emitChunk(&GeminiResponse{
 			ResponseID:   usage.ResponseID,

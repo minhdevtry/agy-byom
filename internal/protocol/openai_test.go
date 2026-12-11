@@ -783,6 +783,8 @@ func TestGoogleChatToolSignatures(t *testing.T) {
 	const signed = `{"index":1,"id":"b","function":{"name":"read","arguments":"{}"},"extra_content":{"google":{"thought_signature":"c2lnbmF0dXJl"}}}`
 
 	const target = "provider-a/deployment"
+	const endpoint = "https://provider.example/v1/chat/completions"
+	ctx := &ToolResponseContext{ChatEndpoint: endpoint}
 	check := func(t *testing.T, parts []GeminiPart, cache *ReplayCache) {
 		t.Helper()
 		if len(parts) != 2 || parts[0].ThoughtSignature != PlaceholderThoughtSignature || parts[1].ThoughtSignature != sig {
@@ -796,7 +798,7 @@ func TestGoogleChatToolSignatures(t *testing.T) {
 			}},
 		}}
 		for _, ref := range []string{target, "provider-b/deployment", "provider-a/other", ""} {
-			out, err := GeminiToOpenAI(req, TranslateOptions{Model: config.ModelConfig{ID: "deployment"}, TargetRef: ref, ReplayCache: cache})
+			out, err := GeminiToOpenAI(req, TranslateOptions{Model: config.ModelConfig{ID: "deployment"}, TargetRef: ref, ChatEndpoint: endpoint, ReplayCache: cache})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -817,7 +819,7 @@ func TestGoogleChatToolSignatures(t *testing.T) {
 			t.Fatal(err)
 		}
 		cache := NewReplayCache(16, 4096, 0)
-		got, _ := OpenAIUnaryToGemini(&resp, target, cache)
+		got, _ := OpenAIUnaryToGemini(&resp, target, cache, ctx)
 		check(t, got.Candidates[0].Content.Parts, cache)
 	})
 	t.Run("stream", func(t *testing.T) {
@@ -832,7 +834,7 @@ func TestGoogleChatToolSignatures(t *testing.T) {
 		_, err := StreamOpenAIToGemini(strings.NewReader(sse), target, func(r *GeminiResponse) error {
 			parts = append(parts, r.Candidates[0].Content.Parts...)
 			return nil
-		}, cache)
+		}, cache, ctx)
 		if err != nil {
 			t.Fatal(err)
 		}

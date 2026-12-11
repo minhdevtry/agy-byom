@@ -645,11 +645,17 @@ func (s *Server) executeOpenAITarget(
 	if len(approxTokens) > 0 {
 		approxInputTokens = approxTokens[0]
 	}
+	baseURL, err := config.ExpandProviderURL(target.Provider.BaseURL, target.Provider.AccountID)
+	if err != nil {
+		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
+	}
+	endpoint := buildOpenAIChatURL(baseURL)
 	oReq, err := protocol.GeminiToOpenAI(gReq, protocol.TranslateOptions{
 		Model:             target.Model,
 		Stream:            isStream,
 		EffortOverride:    target.EffortOverride,
 		TargetRef:         target.Ref,
+		ChatEndpoint:      endpoint,
 		ApproxInputTokens: approxInputTokens,
 	})
 	if err != nil {
@@ -663,11 +669,6 @@ func (s *Server) executeOpenAITarget(
 		return http.StatusInternalServerError, 0, protocol.UsageSnapshot{}, err
 	}
 
-	baseURL, err := config.ExpandProviderURL(target.Provider.BaseURL, target.Provider.AccountID)
-	if err != nil {
-		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
-	}
-	endpoint := buildOpenAIChatURL(baseURL)
 	reqStart := time.Now()
 	retries := max(0, cfg.Guardrails.MaxRetries)
 
@@ -721,6 +722,8 @@ func (s *Server) executeOpenAITarget(
 		return resp.StatusCode, 0, protocol.UsageSnapshot{}, fmt.Errorf("upstream %s HTTP %d: %s", target.Provider.ID, resp.StatusCode, msg)
 	}
 
+	toolCtx := protocol.NewToolResponseContext(gReq)
+	toolCtx.ChatEndpoint = endpoint
 	if !isStream {
 		ttft := time.Since(reqStart).Milliseconds()
 		var oResp protocol.OpenAIResponse
@@ -730,7 +733,7 @@ func (s *Server) executeOpenAITarget(
 		if err := protocol.ValidateOpenAIUnary(&oResp); err != nil {
 			return http.StatusBadGateway, ttft, protocol.UsageSnapshot{}, err
 		}
-		gResp, usage := protocol.OpenAIUnaryToGemini(&oResp, target.Ref, protocol.NewToolResponseContext(gReq))
+		gResp, usage := protocol.OpenAIUnaryToGemini(&oResp, target.Ref, toolCtx)
 		w.Header().Set("X-BYOM-Provider", target.Provider.ID)
 		w.Header().Set("X-BYOM-Model", target.Model.ID)
 		w.Header().Set("X-BYOM-Route", target.Reason)
@@ -739,7 +742,7 @@ func (s *Server) executeOpenAITarget(
 	}
 
 	return s.writeGeminiStreamResponse(w, reqStart, wantSSE, target, func(emit func(*protocol.GeminiResponse) error) (protocol.UsageSnapshot, error) {
-		return protocol.StreamOpenAIToGemini(resp.Body, target.Ref, emit, protocol.NewToolResponseContext(gReq))
+		return protocol.StreamOpenAIToGemini(resp.Body, target.Ref, emit, toolCtx)
 	})
 }
 

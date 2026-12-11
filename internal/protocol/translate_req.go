@@ -23,6 +23,7 @@ type TranslateOptions struct {
 	ReplayCache       *ReplayCache // Optional replay/signature cache; nil uses DefaultReplayCache
 	OfficialAnthropic bool         // True when targeting api.anthropic.com directly
 	TargetRef         string       // Provider/model identity for session-scoped reasoning replay
+	ChatEndpoint      string       // Resolved Chat Completions URL for signature discovery
 	// ApproxInputTokens is the handler's estimate of the prompt size, used to
 	// keep maxOutputTokens within the model's context window.
 	ApproxInputTokens int
