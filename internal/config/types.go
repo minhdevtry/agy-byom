@@ -26,11 +26,21 @@ type Config struct {
 type ServerConfig struct {
 	Host             string `json:"host"`
 	Port             int    `json:"port"`
+	ProxyURL         string `json:"proxyUrl,omitempty"`         // Optional outbound proxy URL (http, https, socks5, socks5h)
 	AllowInsecureLAN bool   `json:"allowInsecureLan,omitempty"` // Explicit opt-in for http:// LAN upstreams
 	ReadTimeoutSec   int    `json:"readTimeoutSec"`
 	WriteTimeoutSec  int    `json:"writeTimeoutSec"`
 	UpstreamTimeout  int    `json:"upstreamTimeoutSec"`
 	LogPrompts       bool   `json:"logPrompts"` // Always false by default for privacy
+}
+
+// MarshalJSON redacts any password in ProxyURL so API responses never expose
+// proxy credentials while preserving the readable proxy endpoint.
+func (s ServerConfig) MarshalJSON() ([]byte, error) {
+	type serverAlias ServerConfig
+	out := serverAlias(s)
+	out.ProxyURL = MaskProxyURL(s.ProxyURL)
+	return json.Marshal(out)
 }
 
 type ProviderConfig struct {

@@ -39,6 +39,10 @@ func validateConfig(cfg *Config, strictSubagentEfforts bool) error {
 	if cfg.Server.Port < 1024 || cfg.Server.Port > 65535 {
 		return fmt.Errorf("server.port must be between 1024 and 65535 (got %d)", cfg.Server.Port)
 	}
+	cfg.Server.ProxyURL = strings.TrimSpace(cfg.Server.ProxyURL)
+	if err := ValidateProxyURL(cfg.Server.ProxyURL); err != nil {
+		return err
+	}
 
 	seenProviders := make(map[string]bool)
 	seenAliases := make(map[string]bool)

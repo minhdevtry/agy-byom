@@ -1819,6 +1819,17 @@
         </div>
       </div>
 
+      <div class="card" id="outbound-proxy-card">
+        <div class="ch"><span class="ch-title" data-i18n="outbound_proxy.title">Outbound proxy</span></div>
+        <div class="grid-1">
+          <div class="field">
+            <label for="srv-proxy-url" data-i18n="outbound_proxy.label">Proxy URL (optional)</label>
+            <input type="text" id="srv-proxy-url" placeholder="http://127.0.0.1:7890 or socks5h://127.0.0.1:1080" autocomplete="off" spellcheck="false" />
+            <div class="mut" style="margin-top:4px;" data-i18n="outbound_proxy.help">Supports http://, https://, socks5://, and socks5h://. Leave blank to use HTTP_PROXY / HTTPS_PROXY. Loopback destinations always connect directly. Changes apply on save.</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card" id="transfer-card">
         <div class="ch"><span class="ch-title" data-i18n="transfer.title">Redacted configuration transfer</span></div>
         <div class="mut" style="margin-bottom:8px;" data-i18n="transfer.desc">Credential values are cleared in exports. Existing secrets are preserved only when importing matching providers at the same origin.</div>
@@ -4381,6 +4392,7 @@ function renderRoutingForm() {
   $('#gd-breaker-cooldown').value = gd.breakerCooldownSec ?? 30;
   $('#gd-retries').value = gd.maxRetries ?? 1;
   $('#srv-port').value = srv.port ?? 24180;
+  if ($('#srv-proxy-url')) $('#srv-proxy-url').value = srv.proxyUrl || '';
   $('#srv-allow-lan').checked = !!srv.allowInsecureLan;
 
   $('#agy-settings-path').value = agy.settingsPath || '';
@@ -4625,6 +4637,7 @@ function collectRoutingAndSync() {
   gd.maxRetries = Number($('#gd-retries').value) || 0;
 
   state.config.server.port = Number($('#srv-port').value) || 24180;
+  if ($('#srv-proxy-url')) state.config.server.proxyUrl = $('#srv-proxy-url').value.trim();
   state.config.server.allowInsecureLan = $('#srv-allow-lan').checked;
   state.config.antigravity.settingsPath = $('#agy-settings-path').value.trim();
   state.config.antigravity.modelPrefix = $('#agy-prefix').value.trim();

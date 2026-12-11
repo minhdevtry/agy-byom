@@ -31,15 +31,26 @@ type persistedProvider struct {
 	Models        []ModelConfig     `json:"models"`
 }
 
+type persistedServerConfig struct {
+	Host             string `json:"host"`
+	Port             int    `json:"port"`
+	ProxyURL         string `json:"proxyUrl,omitempty"`
+	AllowInsecureLAN bool   `json:"allowInsecureLan,omitempty"`
+	ReadTimeoutSec   int    `json:"readTimeoutSec"`
+	WriteTimeoutSec  int    `json:"writeTimeoutSec"`
+	UpstreamTimeout  int    `json:"upstreamTimeoutSec"`
+	LogPrompts       bool   `json:"logPrompts"`
+}
+
 type persistedConfig struct {
-	SchemaVersion int                 `json:"schemaVersion"`
-	Server        ServerConfig        `json:"server"`
-	Providers     []persistedProvider `json:"providers"`
-	Routing       RoutingConfig       `json:"routing"`
-	Guardrails    GuardrailConfig     `json:"guardrails"`
-	Antigravity   AntigravityConfig   `json:"antigravity"`
-	Update        UpdateConfig        `json:"update"`
-	UpdatedAt     time.Time           `json:"updatedAt,omitempty"`
+	SchemaVersion int                   `json:"schemaVersion"`
+	Server        persistedServerConfig `json:"server"`
+	Providers     []persistedProvider   `json:"providers"`
+	Routing       RoutingConfig         `json:"routing"`
+	Guardrails    GuardrailConfig       `json:"guardrails"`
+	Antigravity   AntigravityConfig     `json:"antigravity"`
+	Update        UpdateConfig          `json:"update"`
+	UpdatedAt     time.Time             `json:"updatedAt,omitempty"`
 }
 
 // Store manages thread-safe access and atomic 0600 persistence for Config.
@@ -201,6 +212,14 @@ func (s *Store) UpdateFromAPI(incoming Config) (Config, error) {
 	defer s.writeMu.Unlock()
 
 	current := s.Get()
+	incoming.Server.ProxyURL = strings.TrimSpace(incoming.Server.ProxyURL)
+	if maskedCredential(incoming.Server.ProxyURL) {
+		if current.Server.ProxyURL != "" && (incoming.Server.ProxyURL == MaskProxyURL(current.Server.ProxyURL) || incoming.Server.ProxyURL == "[REDACTED]") {
+			incoming.Server.ProxyURL = current.Server.ProxyURL
+		} else {
+			return Config{}, errors.New("server.proxyUrl: replace masked proxyUrl with a real URL")
+		}
+	}
 	existing := make(map[string]*ProviderConfig, len(current.Providers))
 	for i := range current.Providers {
 		p := &current.Providers[i]
@@ -274,7 +293,7 @@ func (s *Store) ExportRedactedConfig(format string) ([]byte, error) {
 		return nil, err
 	}
 	for section, names := range map[string][]string{
-		"server":      {"allowInsecureLan"},
+		"server":      {"allowInsecureLan", "proxyUrl"},
 		"antigravity": {"unlockOrchestrator", "extraOrchestrators"},
 	} {
 		var object map[string]json.RawMessage
@@ -377,6 +396,7 @@ func (s *Store) ImportConfig(data []byte, mode string) (Config, error) {
 		next = mergeTransferredConfig(current, incoming, importedModels)
 	}
 	next.Server.AllowInsecureLAN = current.Server.AllowInsecureLAN
+	next.Server.ProxyURL = current.Server.ProxyURL
 	next.Antigravity.UnlockOrchestrator = current.Antigravity.UnlockOrchestrator
 	next.Antigravity.ExtraOrchestrators = cloneStrings(current.Antigravity.ExtraOrchestrators)
 	next.Antigravity.SettingsPath = current.Antigravity.SettingsPath
@@ -605,13 +625,22 @@ func toPersisted(cfg Config) persistedConfig {
 	}
 	return persistedConfig{
 		SchemaVersion: cfg.SchemaVersion,
-		Server:        cfg.Server,
-		Providers:     providers,
-		Routing:       cfg.Routing,
-		Guardrails:    cfg.Guardrails,
-		Antigravity:   cfg.Antigravity,
-		Update:        cfg.Update,
-		UpdatedAt:     cfg.UpdatedAt,
+		Server: persistedServerConfig{
+			Host:             cfg.Server.Host,
+			Port:             cfg.Server.Port,
+			ProxyURL:         cfg.Server.ProxyURL,
+			AllowInsecureLAN: cfg.Server.AllowInsecureLAN,
+			ReadTimeoutSec:   cfg.Server.ReadTimeoutSec,
+			WriteTimeoutSec:  cfg.Server.WriteTimeoutSec,
+			UpstreamTimeout:  cfg.Server.UpstreamTimeout,
+			LogPrompts:       cfg.Server.LogPrompts,
+		},
+		Providers:   providers,
+		Routing:     cfg.Routing,
+		Guardrails:  cfg.Guardrails,
+		Antigravity: cfg.Antigravity,
+		Update:      cfg.Update,
+		UpdatedAt:   cfg.UpdatedAt,
 	}
 }
 
@@ -634,13 +663,22 @@ func fromPersisted(pc persistedConfig) Config {
 	}
 	return Config{
 		SchemaVersion: pc.SchemaVersion,
-		Server:        pc.Server,
-		Providers:     providers,
-		Routing:       pc.Routing,
-		Guardrails:    pc.Guardrails,
-		Antigravity:   pc.Antigravity,
-		Update:        pc.Update,
-		UpdatedAt:     pc.UpdatedAt,
+		Server: ServerConfig{
+			Host:             pc.Server.Host,
+			Port:             pc.Server.Port,
+			ProxyURL:         pc.Server.ProxyURL,
+			AllowInsecureLAN: pc.Server.AllowInsecureLAN,
+			ReadTimeoutSec:   pc.Server.ReadTimeoutSec,
+			WriteTimeoutSec:  pc.Server.WriteTimeoutSec,
+			UpstreamTimeout:  pc.Server.UpstreamTimeout,
+			LogPrompts:       pc.Server.LogPrompts,
+		},
+		Providers:   providers,
+		Routing:     pc.Routing,
+		Guardrails:  pc.Guardrails,
+		Antigravity: pc.Antigravity,
+		Update:      pc.Update,
+		UpdatedAt:   pc.UpdatedAt,
 	}
 }
 

@@ -891,7 +891,11 @@ func cmdChatGPT(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr := auth.NewSIWCManager(auth.DefaultChatGPTAccountsPath(filepath.Dir(store.Path())), nil)
+	httpClient := &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: config.NewOutboundTransport(func() string { return store.Get().Server.ProxyURL }, 30*time.Second),
+	}
+	mgr := auth.NewSIWCManager(auth.DefaultChatGPTAccountsPath(filepath.Dir(store.Path())), httpClient)
 
 	switch sub {
 	case "login":
