@@ -387,8 +387,11 @@ func (s *Server) doUpstreamRequest(r *http.Request, upstreams []string, body []b
 			lastErr = err
 			continue
 		}
-		// Fallback to secondary host if primary returns auth/not-found/5xx
-		shouldRetry := idx < len(upstreams)-1 && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound || resp.StatusCode >= 500)
+		// Fallback to secondary host if primary returns auth/not-found/429/5xx.
+		// 429 matters: the daily host can be rate-limited for a single caller while
+		// the prod host still serves the request, and without this the caller sees
+		// RESOURCE_EXHAUSTED for every native model call.
+		shouldRetry := idx < len(upstreams)-1 && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500)
 		if shouldRetry {
 			if lastResp != nil {
 				lastResp.Body.Close()
