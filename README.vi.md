@@ -165,6 +165,7 @@ Mọi lệnh đều có tiền tố `agy-byom`:
 |---|---|
 | `serve` | Chạy gateway loopback (`127.0.0.1:24180`) |
 | `presets [--json]` | Liệt kê các preset provider khả dụng |
+| `settings [--proxy-url url\|--clear-proxy] [--fallback-on-statuses list] [--hide\|--unhide provider/model] [--sync] [--json]` | Xem hoặc đổi proxy đi ra, mã lỗi fallback bổ sung và model ẩn (`add-provider --hidden` ẩn model mới thêm) |
 | `add-provider` / `detect-local [--add] [--sync]` | Thêm provider / quét runtime cục bộ không cần tương tác (`--account-id` cho Workers AI; `--reasoning on --efforts low,medium,high --default-effort high` cho model có reasoning mà không có preset) |
 | `export-config` / `import-config` | Xuất cấu hình đã ẩn bí mật (JSON/base64); nhập theo chế độ merge hoặc replace |
 | `test-tools --provider <id>` | Kiểm tra function calling theo đúng định dạng tool của Antigravity |

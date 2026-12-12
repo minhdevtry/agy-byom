@@ -264,6 +264,7 @@ func cmdAddProvider(args []string) error {
 	effortsFlag := fs.String("efforts", "", "Comma-separated thinking levels: minimal,low,medium,high,xhigh,max,ultra")
 	defaultEffortFlag := fs.String("default-effort", "", "Default thinking level (must be in --efforts when set)")
 	thinkingModeFlag := fs.String("thinking-mode", "", "Thinking mode: enabled|off|anthropic-adaptive")
+	hiddenFlag := fs.Bool("hidden", false, "Keep the models routable but hide them from the Antigravity picker")
 	syncFlag := fs.Bool("sync", false, "Apply Antigravity sync after saving")
 	jsonOut := fs.Bool("json", false, "Emit JSON output")
 	if err := fs.Parse(args); err != nil {
@@ -448,6 +449,7 @@ func cmdAddProvider(args []string) error {
 			Alias:         alias,
 			Name:          mid,
 			Enabled:       true,
+			Hidden:        *hiddenFlag,
 			Inputs:        []string{"text"},
 			Reasoning:     reasoning,
 			ContextWindow: ctxWin,
