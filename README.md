@@ -2,6 +2,10 @@
   <strong>English</strong> · <a href="README.vi.md">Tiếng Việt</a> · <a href="LLM_GUIDE.md">For LLMs / AI Agents</a>
 </p>
 
+<p align="center">
+  <img src="docs/images/logo.png" alt="agy-byom logo" width="128" height="128" />
+</p>
+
 # agy-byom
 
 [![CI](https://github.com/minhdevtry/agy-byom/actions/workflows/ci.yml/badge.svg)](https://github.com/minhdevtry/agy-byom/actions/workflows/ci.yml)
@@ -143,7 +147,15 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-Run `agy-byom presets --json` for the full list. It includes Anthropic, OpenAI, OpenRouter, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode and Workers AI. Supply `--model` when a preset has no default, and `--account-id` for Workers AI.
+Run `agy-byom presets --json` for the full list. It includes Anthropic, OpenAI, OpenRouter, AI/ML API, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode and Workers AI. Supply `--model` when a preset has no default, and `--account-id` for Workers AI.
+
+## Optional outbound proxy
+
+Set **BYOM Studio → Advanced → Outbound proxy**, or add `proxyUrl` under `server` in `config.json` (for example, `"proxyUrl": "http://proxy.example.net:8080"`). Supported schemes are `http://`, `https://`, `socks5://`, and `socks5h://`. Go treats both SOCKS schemes the same: the proxy resolves the destination hostname.
+
+The setting covers the gateway's shared upstream client and `agy-byom chatgpt` commands. It does not configure separate clients such as the updater, or Antigravity's own network settings. A configured URL takes precedence over `HTTP_PROXY` and `HTTPS_PROXY`; leaving it blank falls back to Go's proxy environment settings. Loopback destinations always connect directly, and `NO_PROXY` can exclude additional destinations (including host-and-port rules and IP ranges).
+
+**Save & Apply** updates the proxy without restarting. After a manual config edit, reload the gateway config or restart it. Proxy passwords are masked in Studio and the config API, but are stored in the local config when supplied. Redacted exports omit the entire proxy setting, and imports preserve the current local value.
 
 ## CLI commands
 
@@ -153,7 +165,7 @@ All commands take the `agy-byom` prefix:
 |---|---|
 | `serve` | Run the loopback gateway (`127.0.0.1:24180`) |
 | `presets [--json]` | List available provider preset keys |
-| `add-provider` / `detect-local [--add] [--sync]` | Add providers / scan local runtimes non-interactively (`--account-id` for Workers AI) |
+| `add-provider` / `detect-local [--add] [--sync]` | Add providers / scan local runtimes non-interactively (`--account-id` for Workers AI; `--reasoning on --efforts low,medium,high --default-effort high` for reasoning models without a preset) |
 | `export-config` / `import-config` | Export redacted JSON/base64; import with merge or replace |
 | `test-tools --provider <id>` | Verify function calling against Antigravity's tool format |
 | `chatgpt <login\|status\|models\|use\|logout>` | Manage ChatGPT OAuth accounts, pool rotation, and models |
