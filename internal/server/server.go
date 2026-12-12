@@ -122,6 +122,7 @@ func New(store *config.Store, tel *telemetry.Store) *Server {
 
 	accountsPath := auth.DefaultChatGPTAccountsPath(filepath.Dir(store.Path()))
 	s.siwc = auth.NewSIWCManager(accountsPath, s.httpClient)
+	auth.SetKiroTransport(s.httpClient.Transport)
 	auth.SetKiroAccountPath(filepath.Join(filepath.Dir(store.Path()), "kiro", "kiro-auth-token.json"))
 	s.kiroSignIn = auth.NewKiroSignIn()
 
