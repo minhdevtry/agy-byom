@@ -261,7 +261,7 @@ func cmdAddProvider(args []string) error {
 	maxTokFlag := fs.Int("max-tokens", 0, "Max output tokens")
 	rolesFlag := fs.String("roles", "", "Comma-separated roles: orchestrator,executor (default: both)")
 	reasoningFlag := fs.String("reasoning", "", "Reasoning support: auto|on|off (default: auto)")
-	effortsFlag := fs.String("efforts", "", "Comma-separated thinking levels: low,medium,high,xhigh,max,ultra")
+	effortsFlag := fs.String("efforts", "", "Comma-separated thinking levels: minimal,low,medium,high,xhigh,max,ultra")
 	defaultEffortFlag := fs.String("default-effort", "", "Default thinking level (must be in --efforts when set)")
 	thinkingModeFlag := fs.String("thinking-mode", "", "Thinking mode: enabled|off|anthropic-adaptive")
 	syncFlag := fs.Bool("sync", false, "Apply Antigravity sync after saving")
@@ -368,10 +368,15 @@ func cmdAddProvider(args []string) error {
 	}
 	defaultEffort := strings.ToLower(strings.TrimSpace(*defaultEffortFlag))
 	if defaultEffort != "" && !validEfforts[defaultEffort] {
-		return fail(fmt.Errorf("--default-effort must be one of low,medium,high,xhigh,max,ultra (got %q)", *defaultEffortFlag))
+		return fail(fmt.Errorf("--default-effort must be one of minimal,low,medium,high,xhigh,max,ultra (got %q)", *defaultEffortFlag))
 	}
 	if defaultEffort != "" && len(efforts) > 0 && !seenEfforts[defaultEffort] {
 		return fail(fmt.Errorf("--default-effort %q is not listed in --efforts", defaultEffort))
+	}
+	// Without --efforts the model keeps the implicit low,medium,high ladder, so
+	// the default must sit on that ladder too.
+	if defaultEffort != "" && len(efforts) == 0 && defaultEffort != "low" && defaultEffort != "medium" && defaultEffort != "high" {
+		return fail(fmt.Errorf("--default-effort %q needs --efforts that includes it (default efforts are low,medium,high)", defaultEffort))
 	}
 	thinkingMode := strings.ToLower(strings.TrimSpace(*thinkingModeFlag))
 	if thinkingMode != "" && thinkingMode != "enabled" && thinkingMode != "off" && thinkingMode != "anthropic-adaptive" {

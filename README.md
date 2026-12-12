@@ -165,7 +165,7 @@ All commands take the `agy-byom` prefix:
 |---|---|
 | `serve` | Run the loopback gateway (`127.0.0.1:24180`) |
 | `presets [--json]` | List available provider preset keys |
-| `add-provider` / `detect-local [--add] [--sync]` | Add providers / scan local runtimes non-interactively (`--account-id` for Workers AI) |
+| `add-provider` / `detect-local [--add] [--sync]` | Add providers / scan local runtimes non-interactively (`--account-id` for Workers AI; `--reasoning on --efforts low,medium,high --default-effort high` for reasoning models without a preset) |
 | `export-config` / `import-config` | Export redacted JSON/base64; import with merge or replace |
 | `test-tools --provider <id>` | Verify function calling against Antigravity's tool format |
 | `chatgpt <login\|status\|models\|use\|logout>` | Manage ChatGPT OAuth accounts, pool rotation, and models |

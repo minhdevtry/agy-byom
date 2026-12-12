@@ -85,11 +85,12 @@ func TestAddProviderReasoningFlagValidation(t *testing.T) {
 		"--model", "m1",
 	}
 	cases := map[string][]string{
-		"unknown reasoning": {"--reasoning", "maybe"},
-		"unknown effort":    {"--reasoning", "on", "--efforts", "huge"},
-		"effort not listed": {"--reasoning", "on", "--efforts", "low", "--default-effort", "high"},
-		"efforts on off":    {"--reasoning", "off", "--efforts", "low"},
-		"bad mode":          {"--reasoning", "on", "--thinking-mode", "sometimes"},
+		"unknown reasoning":                {"--reasoning", "maybe"},
+		"unknown effort":                   {"--reasoning", "on", "--efforts", "huge"},
+		"effort not listed":                {"--reasoning", "on", "--efforts", "low", "--default-effort", "high"},
+		"default outside implicit efforts": {"--reasoning", "on", "--default-effort", "ultra"},
+		"efforts on off":                   {"--reasoning", "off", "--efforts", "low"},
+		"bad mode":                         {"--reasoning", "on", "--thinking-mode", "sometimes"},
 	}
 	for name, extra := range cases {
 		t.Run(name, func(t *testing.T) {
