@@ -2,11 +2,16 @@ package protocol
 
 import (
 	"bufio"
+	"cmp"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strings"
+
+	"agy-byom/internal/config"
 )
 
 // OpenAIRequest models an OpenAI-compatible /v1/chat/completions request.
@@ -67,16 +72,63 @@ type OpenAIToolCall struct {
 }
 
 // OpenAIToolCallExtra carries provider-specific metadata attached to a tool
-// call. Google's OpenAI-compatible endpoint uses it to hand back the Gemini
-// thought signature that must be echoed on the next turn; dropping it makes
-// the follow-up request fail with HTTP 400 ("Function call is missing a
-// thought_signature in functionCall parts").
+// call. Google's OpenAI-compatible dialect uses it to hand back the Gemini
+// thought signature that must be echoed on the next turn (only some calls in a
+// parallel batch are signed); dropping it makes the follow-up request fail
+// with HTTP 400 ("Function call is missing a thought_signature in functionCall
+// parts").
 type OpenAIToolCallExtra struct {
 	Google *OpenAIGoogleExtra `json:"google,omitempty"`
 }
 
 type OpenAIGoogleExtra struct {
 	ThoughtSignature string `json:"thought_signature,omitempty"`
+}
+
+// UnmarshalJSON ignores an unfamiliar extra_content shape instead of
+// discarding the rest of a valid tool call or streaming delta, since the
+// field is provider-specific.
+func (e *OpenAIToolCallExtra) UnmarshalJSON(data []byte) error {
+	type wireExtra OpenAIToolCallExtra
+	var extra wireExtra
+	if json.Unmarshal(data, &extra) != nil {
+		*e = OpenAIToolCallExtra{}
+		return nil
+	}
+	*e = OpenAIToolCallExtra(extra)
+	return nil
+}
+
+// replayableGoogleSignature reports whether sig is a genuine upstream Gemini
+// signature. Gemini clients decode Part.thoughtSignature as bytes, so only
+// base64 values qualify, excluding the bridge's placeholder and its own
+// replay envelopes.
+func replayableGoogleSignature(sig string) bool {
+	if IsPlaceholderThoughtSignature(sig) {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(sig)
+	if err != nil || len(raw) == 0 {
+		return false
+	}
+	decoded := string(raw)
+	return decoded != rawPlaceholderThoughtSignature && !hasBYOMSignaturePrefix(decoded)
+}
+
+// signature returns the replayable Google signature on this tool call, or "".
+func (e *OpenAIToolCallExtra) signature() string {
+	if e != nil && e.Google != nil && replayableGoogleSignature(strings.TrimSpace(e.Google.ThoughtSignature)) {
+		return strings.TrimSpace(e.Google.ThoughtSignature)
+	}
+	return ""
+}
+
+// Match Gemini at the start of a name token, optionally followed by a version
+// (e.g. "gemini3pro"). A digit before Gemini is still part of the same token.
+var geminiChatName = regexp.MustCompile(`(?i)(^|[^\pL\pN])gemini($|[^\pL])`)
+
+func geminiChatTarget(m config.ModelConfig) bool {
+	return geminiChatName.MatchString(m.ID + " " + m.Alias + " " + m.Name)
 }
 
 type OpenAIFunctionCall struct {
@@ -224,6 +276,16 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 	}
 
 	// 3. Conversation contents -> OpenAI messages
+	// All signed calls in this history go to the same upstream. Defer the
+	// capability lookup until the first signature and reuse it for the rest.
+	var checked, supported bool
+	supportsGoogleSignatures := func() bool {
+		if !checked {
+			supported = geminiChatTarget(opts.Model) || cache.hasGoogleChatSignatures(opts.TargetRef, opts.ChatEndpoint)
+			checked = true
+		}
+		return supported
+	}
 	pendingCalls := map[string][]string{}
 	callSeq := 0
 	for msgIdx, c := range req.Contents {
@@ -302,15 +364,24 @@ func GeminiToOpenAI(req *GeminiRequest, opts TranslateOptions) (*OpenAIRequest, 
 				if len(argBytes) == 0 || string(argBytes) == "null" {
 					argBytes = []byte("{}")
 				}
-				toolCalls = append(toolCalls, OpenAIToolCall{
+				tc := OpenAIToolCall{
 					ID:   cid,
 					Type: "function",
 					Function: OpenAIFunctionCall{
 						Name:      p.FunctionCall.Name,
 						Arguments: string(argBytes),
 					},
-					ExtraContent: googleToolCallExtra(p.ThoughtSignature, opts.GoogleOpenAICompat),
-				})
+				}
+				switch {
+				case opts.GoogleOpenAICompat:
+					// Google's own endpoint validates every call: send the genuine
+					// signature or its documented skip sentinel.
+					tc.ExtraContent = googleToolCallExtra(p.ThoughtSignature, true)
+				case replayableGoogleSignature(strings.TrimSpace(p.ThoughtSignature)) && supportsGoogleSignatures():
+					// Gemini behind another gateway: only echo signatures it minted.
+					tc.ExtraContent = &OpenAIToolCallExtra{Google: &OpenAIGoogleExtra{ThoughtSignature: strings.TrimSpace(p.ThoughtSignature)}}
+				}
+				toolCalls = append(toolCalls, tc)
 			case p.FunctionResponse != nil:
 				cid := strings.TrimSpace(p.FunctionResponse.ID)
 				if cid == "" {
@@ -424,15 +495,10 @@ func googleToolCallExtra(sig string, enabled bool) *OpenAIToolCallExtra {
 }
 
 // thoughtSignatureForGeminiPart returns the signature to expose on a Gemini
-// part produced from an OpenAI-compatible response. A provider-supplied native
+// part produced from an OpenAI-compatible response. A genuine provider-minted
 // signature wins; otherwise the placeholder keeps the Gemini client happy.
 func thoughtSignatureForGeminiPart(extra *OpenAIToolCallExtra) string {
-	if extra != nil && extra.Google != nil {
-		if sig := strings.TrimSpace(extra.Google.ThoughtSignature); sig != "" {
-			return sig
-		}
-	}
-	return PlaceholderThoughtSignature
+	return cmp.Or(extra.signature(), PlaceholderThoughtSignature)
 }
 
 func mapOpenAIEffort(effort string) string {
@@ -467,9 +533,10 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 	if cache == nil {
 		cache = DefaultReplayCache
 	}
-	var sessionScope string
+	var sessionScope, chatEndpoint string
 	if toolCtx != nil {
 		sessionScope = toolCtx.SessionScope
+		chatEndpoint = toolCtx.ChatEndpoint
 	}
 	var usage UsageSnapshot
 	usage.ResponseID = resp.ID
@@ -511,6 +578,9 @@ func OpenAIUnaryToGemini(resp *OpenAIResponse, modelLabel string, extras ...any)
 					callID = deterministicToolID(0, len(parts), len(parts), tc.Function.Name)
 				}
 				cache.storeOpenAIReasoning(sessionScope, modelLabel, callID, tc.Function.Name, args, thought)
+				if tc.ExtraContent.signature() != "" {
+					cache.markGoogleChatSignatures(modelLabel, chatEndpoint)
+				}
 				parts = append(parts, GeminiPart{
 					ThoughtSignature: thoughtSignatureForGeminiPart(tc.ExtraContent),
 					FunctionCall: &GeminiFunctionCall{
@@ -543,9 +613,10 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 	if cache == nil {
 		cache = DefaultReplayCache
 	}
-	var sessionScope string
+	var sessionScope, chatEndpoint string
 	if toolCtx != nil {
 		sessionScope = toolCtx.SessionScope
+		chatEndpoint = toolCtx.ChatEndpoint
 	}
 	var usage UsageSnapshot
 	type accTool struct {
@@ -671,7 +742,7 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 			if tc.Function.Arguments != "" {
 				at.args.WriteString(tc.Function.Arguments)
 			}
-			if tc.ExtraContent != nil && tc.ExtraContent.Google != nil && tc.ExtraContent.Google.ThoughtSignature != "" {
+			if tc.ExtraContent.signature() != "" {
 				at.extra = tc.ExtraContent
 			}
 		}
@@ -707,6 +778,9 @@ func StreamOpenAIToGemini(src io.Reader, modelLabel string, emitChunk func(*Gemi
 			callID = deterministicToolID(0, idx, idx, at.name)
 		}
 		cache.storeOpenAIReasoning(sessionScope, modelLabel, callID, at.name, args, allThought.String())
+		if at.extra.signature() != "" {
+			cache.markGoogleChatSignatures(modelLabel, chatEndpoint)
+		}
 		if err := emitChunk(&GeminiResponse{
 			ResponseID:   usage.ResponseID,
 			ModelVersion: modelLabel,

@@ -5,20 +5,22 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"agy-byom/internal/config"
 )
 
 func TestGoogleToolCallExtraGatesOnCompatFlag(t *testing.T) {
-	if got := googleToolCallExtra("sig-native", false); got != nil {
+	if got := googleToolCallExtra("c2lnLW5hdGl2ZQ==", false); got != nil {
 		t.Fatalf("disabled flag must not emit extra_content, got %+v", got)
 	}
 }
 
 func TestGoogleToolCallExtraForwardsNativeSignature(t *testing.T) {
-	got := googleToolCallExtra("sig-native", true)
+	got := googleToolCallExtra("c2lnLW5hdGl2ZQ==", true)
 	if got == nil || got.Google == nil {
 		t.Fatalf("enabled flag must emit extra_content")
 	}
-	if got.Google.ThoughtSignature != "sig-native" {
+	if got.Google.ThoughtSignature != "c2lnLW5hdGl2ZQ==" {
 		t.Fatalf("native signature must be forwarded verbatim, got %q", got.Google.ThoughtSignature)
 	}
 }
@@ -44,9 +46,9 @@ func TestThoughtSignatureForGeminiPart(t *testing.T) {
 	if got := thoughtSignatureForGeminiPart(empty); got != PlaceholderThoughtSignature {
 		t.Fatalf("empty extra must yield placeholder, got %q", got)
 	}
-	google := &OpenAIGoogleExtra{ThoughtSignature: "sig-native"}
+	google := &OpenAIGoogleExtra{ThoughtSignature: "c2lnLW5hdGl2ZQ=="}
 	native := &OpenAIToolCallExtra{Google: google}
-	if got := thoughtSignatureForGeminiPart(native); got != "sig-native" {
+	if got := thoughtSignatureForGeminiPart(native); got != "c2lnLW5hdGl2ZQ==" {
 		t.Fatalf("native signature must win, got %q", got)
 	}
 }
@@ -98,7 +100,7 @@ func TestOpenAIUnaryToGeminiAssignsDeterministicToolID(t *testing.T) {
 // TestOpenAIUnaryToGeminiForwardsExtraContentSignature covers the thought-signature
 // fix: the provider-native signature must reach the Gemini part verbatim.
 func TestOpenAIUnaryToGeminiForwardsExtraContentSignature(t *testing.T) {
-	google := &OpenAIGoogleExtra{ThoughtSignature: "sig-native"}
+	google := &OpenAIGoogleExtra{ThoughtSignature: "c2lnLW5hdGl2ZQ=="}
 	call := toolCallWithoutID("lookup")
 	call.ID = "call_abc"
 	call.ExtraContent = &OpenAIToolCallExtra{Google: google}
@@ -113,7 +115,7 @@ func TestOpenAIUnaryToGeminiForwardsExtraContentSignature(t *testing.T) {
 	if found == nil {
 		t.Fatal("tool call was not translated into a functionCall part")
 	}
-	if found.ThoughtSignature != "sig-native" {
+	if found.ThoughtSignature != "c2lnLW5hdGl2ZQ==" {
 		t.Fatalf("native signature must be preserved, got %q", found.ThoughtSignature)
 	}
 	if found.FunctionCall.ID != "call_abc" {
@@ -192,7 +194,7 @@ func TestStreamOpenAIToGeminiAssignsDeterministicToolIDAndSignature(t *testing.T
 
 func TestStreamOpenAIToGeminiForwardsNativeSignature(t *testing.T) {
 	idx := 0
-	google := &OpenAIGoogleExtra{ThoughtSignature: "sig-stream-native"}
+	google := &OpenAIGoogleExtra{ThoughtSignature: "c2lnLXN0cmVhbS1uYXRpdmU="}
 	call := toolCallWithoutID("lookup")
 	call.Index = &idx
 	call.ID = "call_stream_1"
@@ -229,7 +231,7 @@ func TestStreamOpenAIToGeminiForwardsNativeSignature(t *testing.T) {
 	if fn.ID != "call_stream_1" {
 		t.Fatalf("explicit streamed id must be preserved, got %q", fn.ID)
 	}
-	if sig != "sig-stream-native" {
+	if sig != "c2lnLXN0cmVhbS1uYXRpdmU=" {
 		t.Fatalf("native streamed signature must be preserved, got %q", sig)
 	}
 }
@@ -359,5 +361,53 @@ func TestOpenAIToGeminiStoresReasoningUnderSynthesizedCallID(t *testing.T) {
 	streamIDKey, _ := openAIReasoningKeys("sess-1", "model-a", streamCallID, "", nil)
 	if got := string(streamCache.get(streamIDKey)); got != "stream chain of thought" {
 		t.Fatalf("stream reasoning id-key cache lookup failed for %q: got %q", streamCallID, got)
+	}
+}
+
+// Google's own endpoint gets the skip sentinel for an unsigned call, while a
+// Gemini model behind another gateway only ever sees signatures it minted.
+func TestGoogleSignatureReplayDependsOnEndpoint(t *testing.T) {
+	genuine := "c2lnLW5hdGl2ZQ=="
+	req := &GeminiRequest{Contents: []GeminiContent{
+		{Role: "user", Parts: []GeminiPart{{Text: "run it"}}},
+		{Role: "model", Parts: []GeminiPart{
+			{ThoughtSignature: genuine, FunctionCall: &GeminiFunctionCall{ID: "c1", Name: "ls", Args: map[string]any{}}},
+			{ThoughtSignature: PlaceholderThoughtSignature, FunctionCall: &GeminiFunctionCall{ID: "c2", Name: "ls", Args: map[string]any{}}},
+		}},
+		{Role: "user", Parts: []GeminiPart{
+			{FunctionResponse: &GeminiFunctionResponse{ID: "c1", Name: "ls", Response: map[string]any{"ok": true}}},
+			{FunctionResponse: &GeminiFunctionResponse{ID: "c2", Name: "ls", Response: map[string]any{"ok": true}}},
+		}},
+	}}
+	sigs := func(opts TranslateOptions) []string {
+		t.Helper()
+		out, err := GeminiToOpenAI(req, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, m := range out.Messages {
+			for _, tc := range m.ToolCalls {
+				if tc.ExtraContent == nil || tc.ExtraContent.Google == nil {
+					got = append(got, "")
+					continue
+				}
+				got = append(got, tc.ExtraContent.Google.ThoughtSignature)
+			}
+		}
+		return got
+	}
+
+	official := sigs(TranslateOptions{Model: config.ModelConfig{ID: "gemini-3-pro"}, GoogleOpenAICompat: true})
+	if len(official) != 2 || official[0] != genuine || official[1] != rawPlaceholderThoughtSignature {
+		t.Fatalf("official endpoint signatures = %q, want [genuine, skip sentinel]", official)
+	}
+	gateway := sigs(TranslateOptions{Model: config.ModelConfig{ID: "google/gemini-3-pro"}})
+	if len(gateway) != 2 || gateway[0] != genuine || gateway[1] != "" {
+		t.Fatalf("gateway signatures = %q, want [genuine, none]", gateway)
+	}
+	other := sigs(TranslateOptions{Model: config.ModelConfig{ID: "gpt-6"}})
+	if len(other) != 2 || other[0] != "" || other[1] != "" {
+		t.Fatalf("non-Gemini signatures = %q, want none", other)
 	}
 }
