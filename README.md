@@ -2,6 +2,10 @@
   <strong>English</strong> · <a href="README.vi.md">Tiếng Việt</a> · <a href="LLM_GUIDE.md">For LLMs / AI Agents</a>
 </p>
 
+<p align="center">
+  <img src="docs/images/logo.png" alt="agy-byom logo" width="128" height="128" />
+</p>
+
 # agy-byom
 
 [![CI](https://github.com/minhdevtry/agy-byom/actions/workflows/ci.yml/badge.svg)](https://github.com/minhdevtry/agy-byom/actions/workflows/ci.yml)
