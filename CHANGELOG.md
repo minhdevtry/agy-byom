@@ -6,6 +6,8 @@ All notable changes to **agy-byom** are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-12
+
 ### Added
 - **Real context windows for BYOM models in Antigravity** ([PR #40](https://github.com/minhdevtry/agy-byom/pull/40) by [lorianlee98-spec](https://github.com/lorianlee98-spec)): each BYOM catalog entry now carries a `CASCADE_USE_EXPERIMENT_CHECKPOINTER` experiment whose `max_token_limit` matches the model's `contextWindow`, cloned from the live native template when one exists. Antigravity no longer caps BYOM conversations at its 256K default; verified live with a 1M-context model past 370K prompt tokens.
 - **Configurable outbound proxy** ([PR #30](https://github.com/minhdevtry/agy-byom/pull/30) by [Bascter-Main](https://github.com/Bascter-Main)): `server.proxyUrl` (`http`, `https`, `socks5`, `socks5h`) for upstream requests, with loopback bypass, `NO_PROXY`, `HTTP_PROXY`/`HTTPS_PROXY` fallback when unset, masked credentials, hot reload and a Studio field. Regression test for the environment fallback co-authored with [JIUSHIQINGSHAN](https://github.com/JIUSHIQINGSHAN) ([PR #38](https://github.com/minhdevtry/agy-byom/pull/38)).
