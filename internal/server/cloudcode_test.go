@@ -751,3 +751,45 @@ func TestUnlockOrchestratorUnifiedCatalogFeatures(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudCodeDoUpstreamRequestRetriesOn429(t *testing.T) {
+	dailyCalls := 0
+	mockDaily := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dailyCalls++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Resource has been exhausted"}}`))
+	}))
+	defer mockDaily.Close()
+
+	prodCalls := 0
+	mockProd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		prodCalls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"response":{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}}`))
+	}))
+	defer mockProd.Close()
+
+	dir := t.TempDir()
+	store, err := config.NewStore(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	srv := New(store, telemetry.NewStore(filepath.Join(dir, "data")))
+	srv.cloudCode.dailyURL = mockDaily.URL
+	srv.cloudCode.prodURL = mockProd.URL
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Post(ts.URL+"/v1internal:generateContent", "application/json", strings.NewReader(`{"model":"gemini-4-hydrogen-high","request":{}}`))
+	if err != nil {
+		t.Fatalf("generateContent: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after 429 fallback to prod, got %d", resp.StatusCode)
+	}
+	if dailyCalls != 1 || prodCalls != 1 {
+		t.Fatalf("expected one call per upstream, got daily=%d prod=%d", dailyCalls, prodCalls)
+	}
+}
