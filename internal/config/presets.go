@@ -1,5 +1,7 @@
 package config
 
+import "strings"
+
 // PresetDefinition describes a provider without containing credentials.
 type PresetDefinition struct {
 	ID                string        `json:"id"`
@@ -47,6 +49,7 @@ func ProviderPresets() map[string]PresetDefinition {
 		"llamacpp":         providerPreset("llamacpp", "llama.cpp (Local)", "openai-compatible", "none", "http://127.0.0.1:8080/v1", "local-model", false, 128000, 16384),
 		"chatgpt":          providerPreset("chatgpt", "ChatGPT Subscription", "openai-responses", "chatgpt-oauth", "https://api.openai.com/v1", "gpt-5.4", true, 400000, 128000, "text", "image"),
 		"kiro":             providerPreset("kiro", "Kiro", "kiro", "none", "https://kiro.dev", "auto", true, 200000, 64000, "text", "image"),
+		"gemini-web":       providerPreset("gemini-web", "Gemini Web (Firefox / Cookie)", "gemini-web", "none", "https://gemini.google.com", "gemini-auto", true, 1000000, 65536, "text", "image"),
 		"nvidia":           providerPreset("nvidia", "NVIDIA NIM", "openai-compatible", "bearer", "https://integrate.api.nvidia.com/v1", "", false, 0, 0),
 		"mistral":          providerPreset("mistral", "Mistral", "openai-compatible", "bearer", "https://api.mistral.ai/v1", "", false, 0, 0),
 		"codestral":        providerPreset("codestral", "Codestral", "openai-compatible", "bearer", "https://codestral.mistral.ai/v1", "", false, 0, 0),
@@ -82,5 +85,50 @@ func DefaultLocalRuntimes() []LocalRuntime {
 		{ID: "localai", Name: "LocalAI (Local)", BaseURL: "http://127.0.0.1:8081/v1", API: "openai-compatible"},
 		{ID: "litellm", Name: "LiteLLM (Local)", BaseURL: "http://127.0.0.1:4000/v1", API: "openai-compatible"},
 		{ID: "gpt4all", Name: "GPT4All (Local)", BaseURL: "http://127.0.0.1:2242/v1", API: "openai-compatible"},
+	}
+}
+
+// GeminiWebModelSpec returns a calibrated ModelConfig for a discovered Gemini Web model.
+func GeminiWebModelSpec(id, displayName string) ModelConfig {
+	var name string
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "gemini-auto":
+		name = "Gemini Web Auto"
+	case "gemini-4-hydrogen":
+		name = "Gemini 4 Hydrogen (Web)"
+	case "gemini-neon":
+		name = "Gemini 4 Neon (Web)"
+	case "gemini-flash":
+		name = "Gemini Flash (Web)"
+	case "gemini-pro":
+		name = "Gemini Pro (Web)"
+	default:
+		trimmed := strings.TrimSpace(displayName)
+		if trimmed == "" {
+			trimmed = id
+		}
+		if strings.HasSuffix(trimmed, "(Web)") {
+			name = trimmed
+		} else {
+			name = trimmed + " (Web)"
+		}
+	}
+	return ModelConfig{
+		ID:        id,
+		Alias:     SanitizeModelAlias(id),
+		Name:      name,
+		Enabled:   true,
+		Inputs:    []string{"text", "image"},
+		Reasoning: true,
+		Thinking: ThinkingConfig{
+			Mode:         "enabled",
+			Efforts:      []string{"low", "high"},
+			DefaultLevel: "high",
+		},
+		ContextWindow: 1000000,
+		MaxTokens:     65536,
+		DefaultMaxOut: 16384,
+		SupportsTools: true,
+		Roles:         []string{"orchestrator", "executor"},
 	}
 }

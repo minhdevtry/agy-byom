@@ -133,6 +133,51 @@ app.api('/api/chatgpt/usage', (data) => proxyGateway('/api/v1/chatgpt/usage', {
   method: 'POST',
   body: JSON.stringify(data || {}),
 }, 18000), 'POST');
+app.api('/api/gemini-web/accounts', () => proxyGateway('/api/v1/gemini-web/accounts'), 'GET');
+app.api('/api/gemini-web/import', (data) => proxyGateway('/api/v1/gemini-web/import', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 40000), 'POST');
+app.api('/api/gemini-web/import-firefox', (data) => proxyGateway('/api/v1/gemini-web/import-firefox', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 50000), 'POST');
+app.api('/api/gemini-web/refresh', () => proxyGateway('/api/v1/gemini-web/refresh', {
+  method: 'POST',
+  body: '{}',
+}, 50000), 'POST');
+app.api('/api/gemini-web/pool', (data) => proxyGateway('/api/v1/gemini-web/pool', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/gemini-web/toggle', (data) => proxyGateway('/api/v1/gemini-web/toggle', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/gemini-web/remove', (data) => proxyGateway('/api/v1/gemini-web/remove', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/gemini-web/reset-cooldown', () => proxyGateway('/api/v1/gemini-web/reset-cooldown', {
+  method: 'POST',
+  body: '{}',
+}), 'POST');
+app.api('/api/gemini-web/models', (data) => proxyGateway('/api/v1/gemini-web/models', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/gemini-web/sync-models', (data) => proxyGateway('/api/v1/gemini-web/sync-models', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 50000), 'POST');
+app.api('/api/gemini-web/check-models', (data) => proxyGateway('/api/v1/gemini-web/check-models', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 60000), 'POST');
+app.api('/api/gemini-web/usage', (data) => proxyGateway('/api/v1/gemini-web/usage', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 35000), 'POST');
 app.api('/api/antigravity/sync', (data) => proxyGateway('/api/v1/antigravity/sync', { method: 'POST', body: JSON.stringify(data || {}) }), 'POST');
 app.api('/api/metrics/reset', () => proxyGateway('/api/v1/metrics/reset', { method: 'POST', body: '{}' }), 'POST');
 app.api('/api/breaker/reset', () => proxyGateway('/api/v1/breaker/reset', { method: 'POST', body: '{}' }), 'POST');

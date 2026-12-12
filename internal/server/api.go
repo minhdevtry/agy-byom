@@ -123,22 +123,26 @@ func (s *Server) handleOverview(w http.ResponseWriter, _ *http.Request) {
 
 	chatgptAccounts, _ := s.siwc.List()
 	chatgptPool, _ := s.siwc.PoolConfig()
+	geminiWebAccounts, _ := s.geminiWeb.List()
+	geminiWebPool, _ := s.geminiWeb.PoolConfig()
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":         version.Version,
-		"uptimeSec":       int64(time.Since(s.startedAt).Seconds()),
-		"endpoint":        antigravity.EndpointBase(cfg),
-		"configPath":      s.store.Path(),
-		"inFlight":        s.guard.InFlight(),
-		"health":          s.guard.Snapshot(providerIDs),
-		"models":          models,
-		"routing":         cfg.Routing,
-		"guardrails":      cfg.Guardrails,
-		"antigravity":     antigravity.GetSyncStatus(cfg),
-		"chatgptAccounts": chatgptAccounts,
-		"chatgptPool":     chatgptPool,
-		"summary":         s.telemetry.Summary(60),
-		"update":          s.updateInfo(),
+		"version":           version.Version,
+		"uptimeSec":         int64(time.Since(s.startedAt).Seconds()),
+		"endpoint":          antigravity.EndpointBase(cfg),
+		"configPath":        s.store.Path(),
+		"inFlight":          s.guard.InFlight(),
+		"health":            s.guard.Snapshot(providerIDs),
+		"models":            models,
+		"routing":           cfg.Routing,
+		"guardrails":        cfg.Guardrails,
+		"antigravity":       antigravity.GetSyncStatus(cfg),
+		"chatgptAccounts":   chatgptAccounts,
+		"chatgptPool":       chatgptPool,
+		"geminiWebAccounts": geminiWebAccounts,
+		"geminiWebPool":     geminiWebPool,
+		"summary":           s.telemetry.Summary(60),
+		"update":            s.updateInfo(),
 	})
 }
 
@@ -575,6 +579,9 @@ func resolveActionProvider(cfg config.Config, req providerActionReq) (config.Pro
 	if api == "kiro" && baseURL == "" {
 		baseURL = "https://kiro.dev"
 	}
+	if api == "gemini-web" && baseURL == "" {
+		baseURL = "https://gemini.google.com"
+	}
 	hdrs := make(map[string]string, len(req.CustomHeaders))
 	for hk, hv := range req.CustomHeaders {
 		if strings.TrimSpace(hk) != "" {
@@ -659,6 +666,10 @@ func (s *Server) handleDiscoverModels(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 	defer cancel()
 
+	if prov.API == "gemini-web" {
+		s.handleGeminiWebModels(w, r)
+		return
+	}
 	if prov.API == "kiro" {
 		a, aerr := auth.KiroAuthFor(ctx, prov.APIKey.Expose(), false)
 		if aerr != nil {
@@ -1185,6 +1196,44 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 
+	if prov.API == "gemini-web" {
+		gReq := &protocol.GeminiRequest{Contents: []protocol.GeminiContent{{
+			Role:  "user",
+			Parts: []protocol.GeminiPart{{Text: "Reply with exactly: OK"}},
+		}}}
+		gResp, statusCode, latencyMs, usage, perr := s.geminiWebProbe(ctx, modelID, gReq)
+		if perr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": perr.Error()})
+			return
+		}
+		replyText := strings.TrimSpace(extractGeminiResponseText(gResp))
+		if protocol.IsGeminiWebRefusal(replyText) {
+			snippet := replyText
+			if len(snippet) > 120 {
+				snippet = snippet[:120] + "..."
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": "model returned Google refusal instead of answering probe: " + snippet})
+			return
+		}
+		if !strings.Contains(strings.ToLower(replyText), "ok") {
+			snippet := replyText
+			if len(snippet) > 120 {
+				snippet = snippet[:120] + "..."
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": "model did not echo expected OK token: " + snippet})
+			return
+		}
+		var responseID string
+		if gResp != nil {
+			responseID = gResp.ResponseID
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs,
+			"responseId": responseID, "inputTokens": usage.InputTokens, "outputTokens": usage.OutputTokens,
+		})
+		return
+	}
+
 	if prov.API == "kiro" {
 		gReq := &protocol.GeminiRequest{Contents: []protocol.GeminiContent{{
 			Role:  "user",
@@ -1437,6 +1486,35 @@ func (s *Server) handleTestTools(w http.ResponseWriter, r *http.Request) {
 			DefaultMaxOut: 1024,
 		},
 		Stream: false,
+	}
+
+	if prov.API == "gemini-web" {
+		gResp, statusCode, latencyMs, _, perr := s.geminiWebProbe(ctx, modelID, gReq)
+		toolCalled, toolName := false, ""
+		if gResp != nil {
+			for _, c := range gResp.Candidates {
+				if c.Content == nil {
+					continue
+				}
+				for _, p := range c.Content.Parts {
+					if p.FunctionCall != nil {
+						toolCalled, toolName = true, p.FunctionCall.Name
+						break
+					}
+				}
+			}
+		}
+		errMsg := ""
+		if perr != nil {
+			errMsg = perr.Error()
+		} else if !toolCalled {
+			errMsg = "upstream accepted request but did not emit a tool call"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": toolCalled, "toolCalled": toolCalled, "toolName": toolName,
+			"providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": errMsg,
+		})
+		return
 	}
 
 	if prov.API == "kiro" {

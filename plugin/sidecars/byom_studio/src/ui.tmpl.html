@@ -1667,6 +1667,44 @@
         <div id="kiro-status" class="mut">Checking Kiro sign-in…</div>
       </div>
 
+      <div class="card">
+        <div class="ch">
+          <span class="ch-title"><span data-i18n="account.gw_title">Gemini Web (Firefox / Cookie)</span> <span class="badge b-gray" id="gw-pool-ready">0/0 ready</span></span>
+        </div>
+        <div class="mut" style="margin-bottom:8px;" data-i18n="account.gw_desc">Use your signed-in Gemini Web accounts via Firefox auto-import or Cookie JSON. Multi-account /u/N/ slots rotate automatically.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="btn btn-sm" id="btn-gw-import-ff" data-i18n="account.gw_import_ff">Import from Firefox</button>
+          <button type="button" class="btn btn-sm" id="btn-gw-toggle-paste" data-i18n="account.gw_paste_btn">+ Paste Cookie JSON</button>
+          <button type="button" class="btn btn-sm" id="btn-gw-refresh" data-i18n="account.gw_refresh_btn">Re-check</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-gw-models" data-i18n="account.fetch_models">Fetch &amp; add models</button>
+          <button type="button" class="btn btn-sm" id="btn-gw-check-models" data-i18n="account.gw_check_models_btn">Check models</button>
+          <button type="button" class="btn btn-sm hidden" id="btn-gw-reset-cooldowns" data-i18n="account.reset_cooldowns">Reset cooldowns</button>
+        </div>
+        <div id="gw-paste-box" class="hidden" style="margin-bottom:8px;">
+          <textarea id="gw-cookie-json" rows="4" style="width:100%;font-family:var(--mono,monospace);font-size:11px;margin-bottom:6px;" placeholder="Paste cookie JSON array from Cookie-Editor / browser DevTools…" data-i18n-placeholder="account.gw_paste_placeholder"></textarea>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-gw-import-json" data-i18n="account.gw_import_btn">Import Cookie JSON</button>
+            <button type="button" class="btn btn-sm" id="btn-gw-upload-file" data-i18n="account.gw_upload_file">Choose .json file</button>
+            <input type="file" id="gw-cookie-file" accept=".json,application/json" style="display:none;" />
+            <button type="button" class="btn btn-sm" id="btn-gw-cancel-paste" data-i18n="common.cancel">Cancel</button>
+          </div>
+        </div>
+        <div id="gemini-web-accounts" class="mut" data-i18n="account.gw_checking">Checking Gemini Web accounts…</div>
+        <div id="gw-models-check-status" class="mut hidden" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"></div>
+        <details class="disclosure" id="gw-options-details">
+          <summary data-i18n="account.pool_strategy">Pool rotation strategy</summary>
+          <div class="disclosure-body">
+            <div class="field">
+              <label for="gw-pool-strategy" data-i18n="account.pool_strategy">Pool rotation strategy</label>
+              <select id="gw-pool-strategy" aria-label="Account rotation strategy" data-i18n-aria-label="account.pool_strategy_aria">
+                <option value="round-robin" data-i18n="account.strategy_round_robin">Round-robin</option>
+                <option value="fill-first" data-i18n="account.strategy_fill_first">Fill first</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
+
       <div id="providers-list"></div>
     </section>
 
@@ -1956,6 +1994,8 @@ const state = {
   kiroUsageError: '',
   kiroUsageFetchedAt: 0,
   kiroUsageQueued: false,
+  geminiWebUsageLoading: false,
+  geminiWebUsageFetchedAt: 0,
   discovered: {},        // provider ID -> { models: [], filter: '' }
   modelTest: {},         // provider ID::model ID -> { ok, ms, err }
   pricingErrors: {},     // provider ID::model ID -> error string
@@ -2028,6 +2068,7 @@ function setLang(lang) {
   renderHeaderAndAlerts();
   renderKiroAccount();
   renderChatGPTAccounts();
+  renderGeminiWebAccounts();
   renderModelCatalog();
   renderProviders();
   if (state.config) {
@@ -2747,6 +2788,7 @@ function renderAll(isBackgroundPoll = false) {
   renderSubagentStats();
   renderIntegration();
   if (!(isBackgroundPoll && isConfirmOpen())) renderChatGPTAccounts();
+  if (!(isBackgroundPoll && isConfirmOpen())) renderGeminiWebAccounts();
 
   if (!state.dirty && state.config) {
     const provHost = $('#providers-list');
@@ -2786,6 +2828,12 @@ function providerHost(url) {
 
 function providerKindLabel(p) {
   if (p.api === 'kiro') return t('provider.kind_kiro');
+  if (p.api === 'gemini-web') {
+    const accounts = state.overview?.geminiWebAccounts || [];
+    const now = Date.now();
+    const ready = accounts.filter((a) => !a.disabled && a.status === 'ready' && !(a.cooldownUntil > now)).length;
+    return t('provider.kind_gemini_web', { ready, total: accounts.length });
+  }
   if (p.auth === 'chatgpt-oauth') {
     const accounts = state.overview?.chatgptAccounts || [];
     if (p.accountId) {
@@ -3396,6 +3444,91 @@ function renderChatGPTQuotaSection(providerId) {
   '</div>';
 }
 
+async function loadGeminiWebUsage(force = false) {
+  if (state.geminiWebUsageLoading || state.offline) return;
+  state.geminiWebUsageLoading = true;
+  renderProviderUsageCards();
+  try {
+    const res = await api('/api/gemini-web/usage', 'POST', { force });
+    if (res && res.ok && Array.isArray(res.accounts) && state.overview) {
+      state.overview.geminiWebAccounts = res.accounts;
+      state.geminiWebUsageFetchedAt = Date.now();
+    }
+  } catch (err) {
+    if (force) toast(t('account.gw_import_failed', { error: err.message }), 'err');
+  } finally {
+    state.geminiWebUsageLoading = false;
+    renderProviderUsageCards();
+    renderGeminiWebAccounts();
+  }
+}
+
+function renderGeminiWebQuotaSection(providerId) {
+  const accounts = state.overview?.geminiWebAccounts || [];
+  const pool = state.overview?.geminiWebPool || { strategy: 'round-robin' };
+  const byAcct = state.overview?.summary?.byAccount || [];
+  const acctStatsMap = {};
+  byAcct.forEach((a) => {
+    if (a.providerId === providerId || !providerId) acctStatsMap[a.accountId] = a;
+  });
+  const now = Date.now();
+  if (!accounts.length) {
+    return '<div class="mut">' + esc(t('account.gw_empty', { addBtn: '__FF__', importBtn: '__PASTE__' }))
+      .replace('__FF__', '<strong>' + esc(t('account.gw_import_ff')) + '</strong>')
+      .replace('__PASTE__', '<strong>' + esc(t('account.gw_paste_btn')) + '</strong>') + '</div>';
+  }
+  const toQuotaWin = (w) => w ? {
+    remainingPct: w.remainingPct,
+    usedPct: w.usagePct,
+    resetAt: w.resetAt ? new Date(Number(w.resetAt)).toISOString() : '',
+  } : null;
+
+  const cards = accounts.map((a) => {
+    const st = acctStatsMap[a.id];
+    const cooling = a.cooldownUntil > now;
+    let statusBadge;
+    if (a.disabled) statusBadge = '<span class="badge b-gray">' + esc(t('account.status_disabled')) + '</span>';
+    else if (a.status === 'tos_pending') statusBadge = '<span class="badge b-warn">' + esc(t('account.gw_status_tos')) + '</span>';
+    else if (a.status === 'blocked') statusBadge = '<span class="badge b-err">' + esc(t('account.gw_status_blocked')) + '</span>';
+    else if (a.status !== 'ready') statusBadge = '<span class="badge b-err">' + esc(t('account.gw_status_expired')) + '</span>';
+    else if (cooling) statusBadge = '<span class="badge b-warn">' + esc(t('account.status_cooldown', { time: fmtCooldown(a.cooldownUntil - now) })) + '</span>';
+    else statusBadge = '<span class="badge b-ok">' + esc(t('account.status_ready')) + '</span>';
+
+    const items = [
+      renderQuotaWindow(t('account.gw_win_5h'), toQuotaWin(a.usage5h)),
+      renderQuotaWindow(t('account.gw_win_weekly'), toQuotaWin(a.usageWeekly)),
+    ].filter(Boolean);
+    const quotaHTML = items.length
+      ? '<div class="quota-grid">' + items.join('') + '</div>'
+      : '<div class="mut">' + esc(t('account.no_quota_window')) + '</div>';
+
+    const reqs = Number(st?.requests ?? a.requestCount ?? 0);
+    const errs = Number(st?.errors ?? a.errorCount ?? 0);
+    const avgMs = Number(st?.avgLatencyMs || 0);
+    const lastTxt = st?.lastRequestAt ? t('account.last_req', { time: fmtRelativeTime(st.lastRequestAt) }) : '';
+    return '<div class="usage-acct-card">' +
+      '<div class="usage-acct-head">' +
+        '<span class="acct-name">' + esc(a.label || a.emailMasked || a.id) + '</span>' +
+        '<span class="badge b-gray">' + esc(a.tier || 'WEB') + (a.source ? ' · ' + esc(a.source) : '') + '</span>' +
+        statusBadge +
+      '</div>' +
+      quotaHTML +
+      '<div class="usage-acct-foot">' +
+        '<span>' + esc(t('account.acct_foot_metrics', { reqs: fmt(reqs) })) + (errs > 0 ? ' · <span style="color:var(--by-error);">' + esc(t('account.acct_foot_err', { errs })) + '</span>' : '') + (avgMs > 0 ? ' · ' + esc(t('account.acct_foot_avg', { ms: avgMs })) : '') + esc(lastTxt) + '</span>' +
+        '<span>' + esc(a.emailMasked || '') + '</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  return '<div>' +
+    '<div class="usage-subhead" style="margin-bottom:8px;">' +
+      '<span>' + esc(t('account.gw_section_title', { count: accounts.length })) + ' · <span class="mut" style="font-weight:400;">' + esc(pool.strategy || 'round-robin') + '</span></span>' +
+      '<button type="button" class="btn btn-sm btn-gw-refresh-usage-inline"' + (state.geminiWebUsageLoading ? ' disabled' : '') + '>' + esc(state.geminiWebUsageLoading ? t('common.refreshing') : t('usage.refresh_quota')) + '</button>' +
+    '</div>' +
+    '<div class="usage-acct-list">' + cards + '</div>' +
+  '</div>';
+}
+
 function renderProviderUsageCards() {
   if (typeof document === 'undefined') return;
   const host = $('#usage-providers');
@@ -3424,8 +3557,9 @@ function renderProviderUsageCards() {
   const sumEl = $('#usage-prov-summary');
   if (sumEl) sumEl.textContent = ordered.length === 1 ? t('usage.providers_one', { count: ordered.length }) : t('usage.providers_many', { count: ordered.length });
 
+  const gwAccounts = ov.geminiWebAccounts || [];
   const refreshBtn = $('#btn-refresh-quota');
-  if (refreshBtn) refreshBtn.classList?.toggle('hidden', accounts.length === 0);
+  if (refreshBtn) refreshBtn.classList?.toggle('hidden', accounts.length === 0 && gwAccounts.length === 0);
 
   if (!ordered.length) {
     host.innerHTML = '<div class="card"><div class="empty-state">' + esc(t('usage.providers_empty', { connect: '__CONN__' })).replace('__CONN__', '<strong>' + esc(t('nav.connect')) + '</strong>') + '</div></div>';
@@ -3472,6 +3606,15 @@ function renderProviderUsageCards() {
       const pct = Math.max(0, Math.min(100, Number(state.kiroUsage.creditsUsed || 0) / Number(state.kiroUsage.creditsLimit) * 100));
       const cls = pct >= 95 ? 'b-err' : pct >= 85 ? 'b-warn' : 'b-ok';
       quotaPill += '<span class="badge ' + cls + '" title="' + esc(t('usage.kiro_credits_title')) + '">' + esc(t('usage.kiro_credits_badge', { pct: pct.toFixed(0) })) + '</span>';
+    }
+    if (cfg?.api === 'gemini-web') {
+      const gwReady = (ov.geminiWebAccounts || []).filter((a) => !a.disabled && a.status === 'ready' && a.usage5h);
+      if (gwReady.length) {
+        const bestGw = gwReady.reduce((a, b) => (Number(b.usage5h?.remainingPct || 0) > Number(a.usage5h?.remainingPct || 0) ? b : a));
+        const rem = Math.max(0, Math.min(100, Number(bestGw.usage5h?.remainingPct ?? 100)));
+        const cls = rem <= 15 ? 'b-err' : rem <= 40 ? 'b-warn' : 'b-ok';
+        quotaPill += '<span class="badge ' + cls + '">' + esc(t('account.gw_quota_5h', { pct: rem })) + '</span>';
+      }
     }
 
     // Per-model rows for this provider (combine configured models + telemetry)
@@ -3547,6 +3690,7 @@ function renderProviderUsageCards() {
         '</div>' +
         (isOAuth ? renderChatGPTQuotaSection(id) : '') +
         (cfg?.api === 'kiro' ? renderKiroQuotaSection() : '') +
+        (cfg?.api === 'gemini-web' ? renderGeminiWebQuotaSection(id) : '') +
         '<div>' +
           '<div class="usage-subhead" style="margin-bottom:6px;"><span>' + esc(t('usage.mini_models')) + '</span>' + healthBadge + '</div>' +
           modelsTable +
@@ -3570,6 +3714,10 @@ function renderProviderUsageCards() {
       if (d.open && p?.api === 'kiro') {
         maybeLoadKiroUsage(false);
       }
+      if (d.open && p?.api === 'gemini-web') {
+        const staleGw = !state.geminiWebUsageFetchedAt || (Date.now() - state.geminiWebUsageFetchedAt) > 60000;
+        if (staleGw) loadGeminiWebUsage(false);
+      }
     });
   });
   host.querySelectorAll?.('.usage-probe').forEach((b) => {
@@ -3577,6 +3725,9 @@ function renderProviderUsageCards() {
   });
   host.querySelectorAll?.('.btn-refresh-quota-inline').forEach((b) => {
     b.onclick = () => loadChatGPTUsage(true);
+  });
+  host.querySelectorAll?.('.btn-gw-refresh-usage-inline').forEach((b) => {
+    b.onclick = () => loadGeminiWebUsage(true);
   });
   host.querySelectorAll?.('.btn-kiro-refresh-inline').forEach((b) => {
     b.onclick = () => loadKiroUsage(true);
@@ -3751,6 +3902,7 @@ function renderProviders() {
                     '<option value="openai-compatible" ' + (p.api === 'openai-compatible' ? 'selected' : '') + '>openai-compatible (/v1/chat/completions)</option>' +
                     '<option value="openai-responses" ' + (p.api === 'openai-responses' ? 'selected' : '') + '>openai-responses (/v1/responses)</option>' +
                     '<option value="kiro" ' + (p.api === 'kiro' ? 'selected' : '') + '>kiro (CodeWhisperer subscription)</option>' +
+                    '<option value="gemini-web" ' + (p.api === 'gemini-web' ? 'selected' : '') + '>gemini-web (Gemini Web session)</option>' +
                   '</select>' +
                 '</div>' +
                 '<div class="field"><label>' + esc(t('provider.auth_mode')) + '</label>' +
@@ -5141,6 +5293,82 @@ function renderChatGPTAccounts() {
   });
 }
 
+function renderGeminiWebAccounts() {
+  if (typeof document === 'undefined') return;
+  const el = $('#gemini-web-accounts');
+  if (!el) return;
+  const list = state.overview?.geminiWebAccounts || [];
+  const pool = state.overview?.geminiWebPool || { strategy: 'round-robin' };
+  const now = Date.now();
+  const ready = list.filter((a) => !a.disabled && a.status === 'ready' && !(a.cooldownUntil > now)).length;
+
+  const readyEl = $('#gw-pool-ready');
+  if (readyEl) {
+    readyEl.textContent = t('account.ready_count', { ready, total: list.length });
+    readyEl.className = 'badge ' + (list.length === 0 ? 'b-gray' : ready > 0 ? 'b-ok' : 'b-warn');
+  }
+  const stratEl = $('#gw-pool-strategy');
+  if (stratEl && document.activeElement !== stratEl) stratEl.value = pool.strategy || 'round-robin';
+  const resetBtn = $('#btn-gw-reset-cooldowns');
+  if (resetBtn) resetBtn.classList?.toggle('hidden', !list.some((a) => a.cooldownUntil > now));
+
+  if (!state.overview) {
+    el.textContent = state.offline ? t('account.offline') : t('account.gw_checking');
+    return;
+  }
+  if (!list.length) {
+    el.innerHTML = esc(t('account.gw_empty', { addBtn: '__FF__', importBtn: '__PASTE__' }))
+      .replace('__FF__', '<strong>' + esc(t('account.gw_import_ff')) + '</strong>')
+      .replace('__PASTE__', '<strong>' + esc(t('account.gw_paste_btn')) + '</strong>');
+    return;
+  }
+  el.innerHTML = list.map((a) => {
+    const cooling = a.cooldownUntil > now;
+    const acctName = a.label || a.emailMasked || a.id;
+    let statusBadge;
+    if (a.disabled) statusBadge = '<span class="badge b-gray">' + esc(t('account.status_disabled')) + '</span>';
+    else if (a.status === 'tos_pending') statusBadge = '<span class="badge b-warn">' + esc(t('account.gw_status_tos')) + '</span>';
+    else if (a.status === 'blocked') statusBadge = '<span class="badge b-err">' + esc(t('account.gw_status_blocked')) + '</span>';
+    else if (a.status !== 'ready') statusBadge = '<span class="badge b-err">' + esc(t('account.gw_status_expired')) + '</span>';
+    else if (cooling) statusBadge = '<span class="badge b-warn">' + esc(t('account.status_cooldown', { time: fmtCooldown(a.cooldownUntil - now) })) + '</span>';
+    else statusBadge = '<span class="badge b-ok">' + esc(t('account.status_ready')) + '</span>';
+
+    return '<div class="acct-row">' +
+      '<label class="switch">' +
+        '<input type="checkbox" class="gw-en" aria-label="' + esc(t('account.enable_aria', { name: acctName })) + '" data-id="' + esc(a.id) + '" ' + (a.disabled ? '' : 'checked') + ' />' +
+        '<span class="switch-track" aria-hidden="true"></span>' +
+      '</label>' +
+      '<span class="acct-name">' + esc(acctName) + '</span>' +
+      '<span class="badge b-gray">' + esc(a.tier || 'WEB') + (a.source ? ' · ' + esc(a.source) : '') + '</span>' +
+      (a.usage5h ? '<span class="badge ' + (Number(a.usage5h.remainingPct) <= 15 ? 'b-err' : Number(a.usage5h.remainingPct) <= 40 ? 'b-warn' : 'b-ok') + '">' + esc(t('account.gw_quota_5h', { pct: Number(a.usage5h.remainingPct ?? 100) })) + '</span>' : '') +
+      statusBadge +
+      (a.status === 'tos_pending' && a.tosUrl ? '<a class="btn btn-sm" href="' + esc(a.tosUrl) + '" target="_blank" rel="noopener">' + esc(t('account.gw_open_tos')) + '</a>' : '') +
+      (Number(a.requestCount) ? '<span class="badge b-gray">' + esc(t('account.acct_foot_metrics', { reqs: Number(a.requestCount) })) + '</span>' : '') +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="ghost-btn sm danger gw-del" data-id="' + esc(a.id) + '" title="' + esc(t('account.sign_out')) + '">×</button>' +
+    '</div>';
+  }).join('');
+
+  el.querySelectorAll?.('.gw-en').forEach((b) => {
+    b.onchange = async () => {
+      try {
+        await api('/api/gemini-web/toggle', 'POST', { accountId: b.dataset.id, enabled: b.checked });
+        toast(b.checked ? t('account.enabled_toast') : t('account.disabled_toast'));
+        loadAll(true);
+      } catch (err) { toast(t('account.toggle_failed', { error: err.message }), 'err'); b.checked = !b.checked; }
+    };
+  });
+  el.querySelectorAll?.('.gw-del').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await api('/api/gemini-web/remove', 'POST', { accountId: b.dataset.id });
+        toast(t('account.gw_removed'));
+        loadAll(true);
+      } catch (err) { toast(t('account.signout_failed', { error: err.message }), 'err'); }
+    };
+  });
+}
+
 setInterval(() => {
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
   const now = Date.now();
@@ -5345,9 +5573,15 @@ function init() {
   $('#btn-theme').onclick = toggleThemeOverride;
   $('#btn-refresh').onclick = () => {
     loadAll(true);
-    if (state.tab === 'usage') loadChatGPTUsage(true);
+    if (state.tab === 'usage') {
+      loadChatGPTUsage(true);
+      if ((state.overview?.geminiWebAccounts || []).length) loadGeminiWebUsage(true);
+    }
   };
-  $('#btn-refresh-quota').onclick = () => loadChatGPTUsage(true);
+  $('#btn-refresh-quota').onclick = () => {
+    loadChatGPTUsage(true);
+    if ((state.overview?.geminiWebAccounts || []).length) loadGeminiWebUsage(true);
+  };
   $('#btn-save').onclick = saveConfig;
   $('#btn-retry-offline').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -5541,6 +5775,166 @@ function init() {
       loadAll(true);
     } catch (err) { toast(t('account.codex_import_failed', { error: err.message }), 'err'); }
     finally { btn.disabled = false; btn.textContent = t('account.import_codex'); }
+  };
+  $('#btn-gw-import-ff').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('common.importing');
+    try {
+      const res = await api('/api/gemini-web/import-firefox', 'POST', {});
+      if (!res.ok) throw new Error(res.error || 'Import failed');
+      toast(t('account.gw_ff_imported', { count: (res.accounts || []).length }));
+      loadAll(true);
+    } catch (err) { toast(t('account.gw_ff_failed', { error: err.message }), 'err'); }
+    finally { btn.disabled = false; btn.textContent = t('account.gw_import_ff'); }
+  };
+  $('#btn-gw-toggle-paste').onclick = () => {
+    $('#gw-paste-box')?.classList?.toggle('hidden');
+  };
+  $('#btn-gw-cancel-paste').onclick = () => {
+    $('#gw-paste-box')?.classList?.add('hidden');
+  };
+  $('#btn-gw-upload-file').onclick = () => {
+    $('#gw-cookie-file')?.click();
+  };
+  $('#gw-cookie-file').onchange = async (e) => {
+    const file = e.currentTarget?.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      if ($('#gw-cookie-json')) $('#gw-cookie-json').value = txt;
+      $('#btn-gw-import-json')?.click();
+    } catch (err) { toast(t('account.gw_import_failed', { error: err.message }), 'err'); }
+    finally { e.currentTarget.value = ''; }
+  };
+  $('#btn-gw-import-json').onclick = async (e) => {
+    const raw = ($('#gw-cookie-json')?.value || '').trim();
+    if (!raw) { toast(t('account.gw_need_json'), 'err'); return; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('common.importing');
+    try {
+      const res = await api('/api/gemini-web/import', 'POST', { cookiesText: raw, autoExpand: true });
+      if (!res.ok) throw new Error(res.error || 'Import failed');
+      $('#gw-cookie-json').value = '';
+      $('#gw-paste-box')?.classList?.add('hidden');
+      toast(t('account.gw_imported', { count: (res.accounts || []).length }));
+      loadAll(true);
+    } catch (err) { toast(t('account.gw_import_failed', { error: err.message }), 'err'); }
+    finally { btn.disabled = false; btn.textContent = t('account.gw_import_btn'); }
+  };
+  $('#btn-gw-refresh').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await api('/api/gemini-web/refresh', 'POST', {});
+      if (!res.ok) throw new Error(res.error || 'Refresh failed');
+      toast(t('account.gw_refreshed', { count: (res.accounts || []).length }));
+      loadAll(true);
+    } catch (err) { toast(t('account.gw_import_failed', { error: err.message }), 'err'); }
+    finally { btn.disabled = false; }
+  };
+  $('#gw-pool-strategy').onchange = async () => {
+    try {
+      const strategy = $('#gw-pool-strategy').value;
+      await api('/api/gemini-web/pool', 'POST', { strategy, stickyLimit: 1 });
+      toast(t('account.pool_updated', { strategy, extra: '' }));
+      loadAll(true);
+    } catch (err) { toast(t('account.pool_update_failed', { error: err.message }), 'err'); }
+  };
+  $('#btn-gw-reset-cooldowns').onclick = async () => {
+    try {
+      await api('/api/gemini-web/reset-cooldown', 'POST', {});
+      toast(t('account.all_cooldowns_cleared'));
+      loadAll(true);
+    } catch (err) { toast(t('account.reset_failed', { error: err.message }), 'err'); }
+  };
+  $('#btn-gw-models').onclick = async (e) => {
+    if (!state.config) { toast(t('account.offline_models'), 'err'); return; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('common.fetching');
+    try {
+      const res = await api('/api/gemini-web/sync-models', 'POST', { forceRefresh: true, pruneRemoved: false, sync: false });
+      if (!res.ok) throw new Error(res.error || 'Failed to fetch models');
+      const list = res.models || [];
+      if (!list.length) { toast(t('account.no_sub_models'), 'err'); return; }
+      const idx = state.config.providers.findIndex((p) => p.id === 'gemini-web');
+      const existing = idx >= 0 ? state.config.providers[idx] : null;
+      const existingById = new Map((existing?.models || []).map((m) => [m.id, m]));
+      const activeIds = new Set(list.map((m) => m.id));
+      const batchUsed = new Set();
+      const models = list.map((m) => {
+        const prev = existingById.get(m.id);
+        return {
+          ...m,
+          enabled: prev ? prev.enabled : true,
+          alias: uniqueAlias(prev?.alias || m.alias || m.id, 'gemini-web', batchUsed),
+        };
+      });
+      const prov = {
+        id: 'gemini-web', name: existing?.name || 'Gemini Web (Firefox / Cookie)', enabled: true, api: 'gemini-web',
+        baseUrl: 'https://gemini.google.com', auth: 'none', source: 'gemini-web', models,
+      };
+      if (idx >= 0) {
+        for (const m of existing.models || []) {
+          if (!activeIds.has(m.id)) {
+            models.push(m.id === 'gemini-auto' ? m : { ...m, enabled: false });
+          }
+        }
+        state.config.providers[idx] = prov;
+      } else {
+        state.config.providers.push(prov);
+      }
+      markDirty(true);
+      renderProviders();
+      rerenderRoutingFormPreservingDrafts();
+      toast(t('account.gw_models_fetched', { count: list.length }));
+    } catch (err) { toast(t('account.gw_models_failed', { error: err.message }), 'err'); }
+    finally { btn.disabled = false; btn.textContent = t('account.fetch_models'); }
+  };
+  $('#btn-gw-check-models').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const statusEl = $('#gw-models-check-status');
+    btn.disabled = true;
+    btn.textContent = t('account.gw_checking_models');
+    try {
+      const res = await api('/api/gemini-web/check-models', 'POST', { testTools: true, disableBroken: false });
+      if (!res.ok) throw new Error(res.error || 'Failed to check models');
+      const results = res.results || [];
+      statusEl.innerHTML = results.map((r) => {
+        const cls = r.status === 'working' ? 'b-ok' : (r.status === 'chat_only' ? 'b-warn' : 'b-err');
+        const label = r.modelId + ' · ' + r.status + (r.latencyMs ? ' (' + r.latencyMs + 'ms)' : '');
+        const tip = r.error ? ' title="' + esc(r.error) + '"' : '';
+        return '<span class="badge ' + cls + '"' + tip + '>' + esc(label) + '</span>';
+      }).join('');
+      statusEl.classList.remove('hidden');
+      const brokenIds = new Set(results.filter((r) => r.status === 'refused' || r.status === 'error').map((r) => r.modelId));
+      if (brokenIds.size && state.config) {
+        const prov = state.config.providers.find((p) => p.api === 'gemini-web');
+        if (prov) {
+          let disabledAny = false;
+          for (const m of prov.models || []) {
+            if (brokenIds.has(m.id) && m.enabled !== false) {
+              m.enabled = false;
+              disabledAny = true;
+            }
+          }
+          if (disabledAny) {
+            markDirty(true);
+            renderProviders();
+            rerenderRoutingFormPreservingDrafts();
+          }
+        }
+      }
+      const detail = (res.chatOnlyCount || 0) + ' chat-only, ' + (res.brokenCount || 0) + ' broken';
+      toast(t('account.gw_check_done', { ready: (res.workingCount || 0) + (res.chatOnlyCount || 0), total: results.length, detail }), res.brokenCount ? 'warn' : 'ok');
+    } catch (err) {
+      toast(t('account.gw_check_failed', { error: err.message }), 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t('account.gw_check_models_btn');
+    }
   };
   $('#btn-chatgpt-models').onclick = async (e) => {
     if (!state.config) { toast(t('account.offline_models'), 'err'); return; }

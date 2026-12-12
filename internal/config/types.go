@@ -88,6 +88,8 @@ func NormalizeAPIType(api string) string {
 		return "openai-responses"
 	case "kiro", "kiro-subscription", "codewhisperer":
 		return "kiro"
+	case "gemini-web", "geminiweb", "gemini_web":
+		return "gemini-web"
 	default:
 		return strings.TrimSpace(api)
 	}

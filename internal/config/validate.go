@@ -15,6 +15,7 @@ var allowedAPITypes = map[string]bool{
 	"openai-compatible":  true,
 	"openai-responses":   true,
 	"kiro":               true, // Kiro subscription (CodeWhisperer) via kiro-cli/IDE sign-in or ksk_ key
+	"gemini-web":         true, // Gemini Web session (gemini.google.com) via Cookie JSON / Firefox profile
 }
 
 var allowedAuthTypes = map[string]bool{
@@ -90,6 +91,15 @@ func validateConfig(cfg *Config, strictSubagentEfforts bool) error {
 			}
 			if strings.TrimSpace(p.BaseURL) == "" {
 				p.BaseURL = "https://kiro.dev"
+			}
+		}
+		if p.API == "gemini-web" {
+			switch p.AuthType {
+			case "", "apiKey", "bearer":
+				p.AuthType = "none"
+			}
+			if strings.TrimSpace(p.BaseURL) == "" {
+				p.BaseURL = "https://gemini.google.com"
 			}
 		}
 		if p.AuthType == "chatgpt-oauth" {
