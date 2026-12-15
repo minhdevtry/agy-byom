@@ -317,6 +317,17 @@ func TestWindowsLaunchScriptCRLFAndASCII(t *testing.T) {
 	if !strings.HasSuffix(script, ")\r\n") {
 		t.Fatalf("launch script should end with CRLF:\n%q", script)
 	}
+	for _, want := range []string{
+		`setlocal`,
+		`curl.exe -fsS --max-time 1 "%BYOM_URL%/healthz"`,
+		`agy-byom.vbs`,
+		`if "%BYOM_READY%"=="1" (`,
+		`launching Antigravity with native models only.`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("launch script missing fail-safe/autostart fragment %q:\n%s", want, script)
+		}
+	}
 }
 
 // --- real-shell coverage: zsh RC delivery, ZDOTDIR, space-in-path ---
