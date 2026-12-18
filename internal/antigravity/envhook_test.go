@@ -302,6 +302,14 @@ func TestInstallDesktopHookIPv6AndFishSyntax(t *testing.T) {
 // cmd.exe misparse the REM line.
 func TestWindowsLaunchScriptCRLFAndASCII(t *testing.T) {
 	script := windowsLaunchScript("http://127.0.0.1:24180")
+	remaining := script
+	for _, step := range []string{"setlocal", "http://127.0.0.1:24180/healthz", "if (Test-Gateway)", "Start-Process", "'serve'", "if (Test-Gateway)", "if errorlevel 1", "exit /b 1", "set \"CLOUD_CODE_URL=", "start \"\""} {
+		var found bool
+		_, remaining, found = strings.Cut(remaining, step)
+		if !found {
+			t.Fatalf("missing or out-of-order launcher step %q", step)
+		}
+	}
 	if strings.Contains(script, "—") {
 		t.Fatalf("launch script contains a non-ASCII dash:\n%q", script)
 	}
