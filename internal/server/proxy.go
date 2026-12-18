@@ -219,10 +219,20 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 		if callErr == nil {
 			s.guard.RecordSuccess(target.Provider.ID)
 			if s.telemetry != nil {
+				// ChatGPT's Codex backend can echo "default" on priority requests.
+				// Keep both observations: neither a matching echo nor a mismatch
+				// proves scheduling. Never retry a completed turn to obtain a tier.
+				var tierConfirmation string
+				if usage.RequestedTier == "priority" {
+					tierConfirmation = "unverified"
+				}
 				s.telemetry.Record(telemetry.RequestEvent{
 					ID:                reqID,
 					Timestamp:         time.Now().UTC(),
 					RequestedModel:    requestedModel,
+					RequestedTier:     usage.RequestedTier,
+					ServiceTier:       usage.ServiceTier,
+					TierConfirmation:  tierConfirmation,
 					ProviderID:        target.Provider.ID,
 					AccountID:         accountID,
 					ModelID:           target.Model.ID,
@@ -293,6 +303,8 @@ func (s *Server) handleGeminiProxy(w http.ResponseWriter, r *http.Request) {
 				ID:             reqID,
 				Timestamp:      time.Now().UTC(),
 				RequestedModel: requestedModel,
+				RequestedTier:  usage.RequestedTier,
+				ServiceTier:    usage.ServiceTier,
 				ProviderID:     target.Provider.ID,
 				AccountID:      accountID,
 				ModelID:        target.Model.ID,
@@ -656,29 +668,19 @@ func (s *Server) handleListModels(w http.ResponseWriter, _ *http.Request) {
 	list := protocol.GeminiModelList{
 		Models: make([]protocol.GeminiModelInfo, 0),
 	}
-	for _, p := range cfg.Providers {
-		if !p.Enabled {
-			continue
+	for p, m := range cfg.PickerModels() {
+		alias := m.Alias
+		if alias == "" {
+			alias = strings.ToLower(m.ID)
 		}
-		for _, m := range p.Models {
-			// Hidden models stay routable but must not leak into Gemini model
-			// discovery, the same way they are omitted from the BYOM catalog.
-			if !m.Enabled || m.Hidden {
-				continue
-			}
-			alias := m.Alias
-			if alias == "" {
-				alias = strings.ToLower(m.ID)
-			}
-			list.Models = append(list.Models, protocol.GeminiModelInfo{
-				Name:                       "models/" + alias,
-				DisplayName:                fmt.Sprintf("%s [%s]", m.Name, p.Name),
-				Description:                fmt.Sprintf("BYOM via %s (%s) — inputs: %s", p.ID, p.API, strings.Join(m.Inputs, ",")),
-				InputTokenLimit:            m.ContextWindow,
-				OutputTokenLimit:           m.MaxTokens,
-				SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent", "countTokens"},
-			})
-		}
+		list.Models = append(list.Models, protocol.GeminiModelInfo{
+			Name:                       "models/" + alias,
+			DisplayName:                fmt.Sprintf("%s [%s]", m.Name, p.Name),
+			Description:                fmt.Sprintf("BYOM via %s (%s) — inputs: %s", p.ID, p.API, strings.Join(m.Inputs, ",")),
+			InputTokenLimit:            m.ContextWindow,
+			OutputTokenLimit:           m.MaxTokens,
+			SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent", "countTokens"},
+		})
 	}
 	writeJSON(w, http.StatusOK, list)
 }
@@ -968,6 +970,8 @@ func (s *Server) executeResponsesTargetWithEffort(
 	// breaker while another account can still serve the request.
 	excludeIDs := make(map[string]bool)
 	var lastStatus int
+	var lastUsage protocol.UsageSnapshot
+	var lastAccountID string
 	var lastErr error
 	for attempt := 0; attempt < 32; attempt++ {
 		ti, terr := s.siwc.SelectPoolCandidate(ctx, target.Provider.AccountID, target.Model.ID, excludeIDs)
@@ -975,15 +979,15 @@ func (s *Server) executeResponsesTargetWithEffort(
 			var pe *auth.PoolExhaustedError
 			if errors.As(terr, &pe) && (lastStatus == http.StatusTooManyRequests || len(excludeIDs) == 0) {
 				// All accounts cooling down: surface 429 + earliest reset.
-				return http.StatusTooManyRequests, 0, protocol.UsageSnapshot{}, "", pe
+				return http.StatusTooManyRequests, 0, lastUsage, lastAccountID, pe
 			}
 			if len(excludeIDs) > 0 && lastErr != nil {
 				// Every candidate failed this request: surface the last real
 				// upstream error (keeps single-account 401 semantics).
-				return lastStatus, 0, protocol.UsageSnapshot{}, "", lastErr
+				return lastStatus, 0, lastUsage, lastAccountID, lastErr
 			}
 			if errors.As(terr, &pe) {
-				return http.StatusTooManyRequests, 0, protocol.UsageSnapshot{}, "", pe
+				return http.StatusTooManyRequests, 0, lastUsage, lastAccountID, pe
 			}
 			return http.StatusUnauthorized, 0, protocol.UsageSnapshot{}, "", terr
 		}
@@ -997,6 +1001,7 @@ func (s *Server) executeResponsesTargetWithEffort(
 			return status, ttft, usage, ti.Account.ID, err
 		}
 		lastStatus, lastErr = status, err
+		lastUsage, lastAccountID = usage, ti.Account.ID
 		var af *accountUpstreamFailure
 		if errors.As(err, &af) {
 			shouldFailover, _ := s.siwc.MarkAccountFailed(ti.Account.ID, target.Model.ID, af.Status, af.Body, af.RetryAfter)
@@ -1015,7 +1020,7 @@ func (s *Server) executeResponsesTargetWithEffort(
 		lastErr = errors.New("ChatGPT account pool exhausted")
 		lastStatus = http.StatusTooManyRequests
 	}
-	return lastStatus, 0, protocol.UsageSnapshot{}, "", lastErr
+	return lastStatus, 0, lastUsage, lastAccountID, lastErr
 }
 
 // accountUpstreamFailure carries the raw upstream error body so the pool can
@@ -1045,7 +1050,7 @@ func (s *Server) executeResponsesOnce(
 	isSIWC bool,
 	approxInputTokens int,
 	actualEffort *string,
-) (int, int64, protocol.UsageSnapshot, error) {
+) (statusCode int, ttftMs int64, result protocol.UsageSnapshot, callErr error) {
 	baseURL, err := config.ExpandProviderURL(target.Provider.BaseURL, target.Provider.AccountID)
 	if err != nil {
 		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
@@ -1088,6 +1093,11 @@ func (s *Server) executeResponsesOnce(
 	if err != nil {
 		return http.StatusBadRequest, 0, protocol.UsageSnapshot{}, err
 	}
+	// Only an explicitly selected Fast variant on a Codex account may
+	// request priority. Never propagate the tier to SIWC or API-key traffic.
+	if isCodex && target.CodexFast {
+		rReq.ServiceTier = "priority"
+	}
 	if actualEffort != nil {
 		*actualEffort = ""
 		if rReq.Reasoning != nil {
@@ -1124,6 +1134,9 @@ func (s *Server) executeResponsesOnce(
 		// rate-limited account only burns quota.
 		retries = 0
 	}
+	// Preserve the dispatched tier even when an error returns no response usage.
+	var requestedTier string
+	defer func() { result.RequestedTier = requestedTier }()
 	refreshedOn401 := false
 	var resp *http.Response
 	var reqErr error
@@ -1141,9 +1154,13 @@ func (s *Server) executeResponsesOnce(
 		}
 		if isCodex {
 			auth.ApplyCodexHeaders(httpReq, codexAccountID, sessionID)
+			if rReq.ServiceTier != "" {
+				httpReq.Header.Set("x-codex-routing-hint", "model="+rReq.Model+";tier="+rReq.ServiceTier)
+			}
 		}
 		applyProviderAuth(httpReq, prov)
 
+		requestedTier = rReq.ServiceTier
 		resp, reqErr = s.httpClient.Do(httpReq)
 		// A subscription token can be revoked server-side before its stated
 		// expiry: force one refresh-token exchange and retry a single time.

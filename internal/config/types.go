@@ -127,6 +127,10 @@ type ModelConfig struct {
 	CompactionEffort  string              `json:"compactionEffort,omitempty"`
 	SystemPrompt      string              `json:"systemPrompt,omitempty"`
 	Pricing           *ModelPricingConfig `json:"pricing,omitempty"`
+
+	CodexFastSupported bool `json:"codexFastSupported,omitempty"` // Advertised by the Codex model catalog.
+	CodexFastMode      bool `json:"codexFastMode,omitempty"`      // Expose a separate Fast entry without changing the original.
+	fastVariant        bool // Derived by CodexFastVariants; never read from config.
 }
 
 // AllowsRole reports whether the model is permitted in the given Orchestrator
@@ -280,6 +284,24 @@ func DefaultConfig() Config {
 			Mode:               DefaultUpdateMode,
 			CheckIntervalHours: DefaultUpdateCheckIntervalHours,
 		},
+	}
+}
+
+// DetectTierKey returns the built-in tier for a request without an explicit model match.
+func DetectTierKey(req string) string {
+	l := strings.ToLower(strings.TrimSpace(req))
+	switch {
+	case l == "flash_lite" || l == "flash-lite" || l == "byom-lite" ||
+		strings.HasPrefix(l, "gemini-") && (strings.Contains(l, "flash-lite") || strings.Contains(l, "flash_lite")):
+		return "flash_lite"
+	case l == "flash" || l == "byom-fast" || l == "fast" ||
+		strings.HasPrefix(l, "gemini-") && strings.Contains(l, "flash"):
+		return "flash"
+	case l == "pro" || l == "byom-pro" || l == "deep" || l == "max" ||
+		(strings.HasPrefix(l, "gemini-") && (strings.Contains(l, "-pro") || strings.Contains(l, "neon") || strings.Contains(l, "carbon") || strings.Contains(l, "argon"))):
+		return "pro"
+	default:
+		return ""
 	}
 }
 

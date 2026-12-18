@@ -858,6 +858,49 @@ func splitFlagArgs(fs *flag.FlagSet, args []string) (flags, positional []string)
 	return flags, positional
 }
 
+func chatGPTModelConfigs(infos []auth.ChatGPTModelInfo, existing *config.ProviderConfig, isCodex bool, pin string) []config.ModelConfig {
+	defaultCtxWindow := 400000
+	if isCodex {
+		defaultCtxWindow = 272000
+	}
+	models := make([]config.ModelConfig, 0, len(infos))
+	for _, m := range infos {
+		ctxWindow := m.ContextWindow
+		if ctxWindow <= 0 {
+			ctxWindow = defaultCtxWindow
+		}
+		efforts := m.ReasoningEfforts
+		defaultLevel := m.DefaultEffort
+		if len(efforts) == 0 {
+			efforts = []string{"low", "medium", "high"}
+		}
+		if defaultLevel == "" {
+			defaultLevel = "medium"
+		}
+		inputs := m.Inputs
+		if len(inputs) == 0 {
+			inputs = []string{"text", "image"}
+		}
+		models = append(models, config.ModelConfig{
+			ID: m.ID, Alias: config.SanitizeModelAlias(m.ID), Name: m.Name, Enabled: true,
+			Inputs: inputs, Reasoning: m.Reasoning, CodexFastSupported: m.CodexFastSupported,
+			Thinking:      config.ThinkingConfig{Mode: "anthropic-adaptive", Efforts: efforts, DefaultLevel: defaultLevel},
+			ContextWindow: ctxWindow, MaxTokens: 128000, DefaultMaxOut: 16384, SupportsTools: true,
+		})
+	}
+	models = mergeChatGPTModels(models, existing)
+	if !isCodex || (existing != nil && existing.AccountID != pin) {
+		// Retained entries after the fetched batch have not been rediscovered.
+		for i := range models {
+			models[i].CodexFastMode = false
+			if !isCodex || i >= len(infos) {
+				models[i].CodexFastSupported = false
+			}
+		}
+	}
+	return models
+}
+
 // mergeChatGPTModels folds freshly fetched subscription models into the ones
 // already saved on chatgpt-sub. Upstream metadata (context window, reasoning,
 // efforts, inputs) is refreshed, but the user's curation — enabled, alias,
@@ -878,6 +921,12 @@ func mergeChatGPTModels(fetched []config.ModelConfig, existing *config.ProviderC
 		seen[m.ID] = true
 		if old, ok := byID[m.ID]; ok {
 			m.Enabled = old.Enabled
+			m.CodexFastMode = m.CodexFastSupported && old.CodexFastMode
+			m.Hidden = old.Hidden
+			m.SystemPrompt = old.SystemPrompt
+			m.PreserveReasoning = old.PreserveReasoning
+			m.CompactionEffort = old.CompactionEffort
+			m.Pricing = old.Pricing
 			if strings.TrimSpace(old.Alias) != "" {
 				m.Alias = old.Alias
 			}
@@ -1161,10 +1210,8 @@ func cmdChatGPT(args []string) error {
 		}
 		isCodex := acc.AuthMode == auth.AuthModeCodex
 		baseURL := auth.DefaultSIWCResourceURL
-		defaultCtxWindow := 400000
 		if isCodex {
 			baseURL = auth.DefaultCodexBaseURL
-			defaultCtxWindow = 272000
 		}
 		ids := make([]string, 0, len(infos))
 		for _, m := range infos {
@@ -1179,42 +1226,14 @@ func cmdChatGPT(args []string) error {
 					break
 				}
 			}
-			models := make([]config.ModelConfig, 0, len(infos))
-			for _, m := range infos {
-				ctxWindow := m.ContextWindow
-				if ctxWindow <= 0 {
-					ctxWindow = defaultCtxWindow
-				}
-				efforts := m.ReasoningEfforts
-				defaultLevel := m.DefaultEffort
-				if len(efforts) == 0 {
-					efforts = []string{"low", "medium", "high"}
-				}
-				if defaultLevel == "" {
-					defaultLevel = "medium"
-				}
-				inputs := m.Inputs
-				if len(inputs) == 0 {
-					inputs = []string{"text", "image"}
-				}
-				models = append(models, config.ModelConfig{
-					ID: m.ID, Alias: config.SanitizeModelAlias(m.ID), Name: m.Name, Enabled: true,
-					Inputs: inputs, Reasoning: m.Reasoning,
-					Thinking:      config.ThinkingConfig{Mode: "anthropic-adaptive", Efforts: efforts, DefaultLevel: defaultLevel},
-					ContextWindow: ctxWindow, MaxTokens: 128000, DefaultMaxOut: 16384, SupportsTools: true,
-				})
-			}
-			// A refresh must not undo the user's curation: keep enabled/alias/
-			// roles (and name/tags/priority) of models already configured, and
-			// keep configured models the subscription no longer lists.
-			models = mergeChatGPTModels(models, existing)
-			dedupeProviderAliases(cfg, "chatgpt-sub", "chatgpt", models)
 			// Default to pool mode (all enabled accounts rotate); an explicit
 			// --account pins the provider to that single account.
 			pinnedAccount := ""
 			if strings.TrimSpace(*accountID) != "" {
 				pinnedAccount = acc.ID
 			}
+			models := chatGPTModelConfigs(infos, existing, isCodex, pinnedAccount)
+			dedupeProviderAliases(cfg, "chatgpt-sub", "chatgpt", models)
 			prov := config.ProviderConfig{
 				ID: "chatgpt-sub", Name: "ChatGPT Subscription", Enabled: true,
 				API: "openai-responses", BaseURL: baseURL,

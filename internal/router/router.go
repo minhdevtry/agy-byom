@@ -16,6 +16,7 @@ type ResolvedTarget struct {
 	EffortOverride string
 	SubagentMode   string
 	SkipCache      bool
+	CodexFast      bool // Opt-in for a foreground direct request, never copied to fallback candidates.
 }
 
 type Plan struct {
@@ -155,7 +156,7 @@ func ResolveWithIndex(cfg config.Config, index *ModelIndex, requestedModel strin
 
 	// 3. Tier routing (flash / flash_lite / pro / smart aliases)
 	if primary == nil {
-		if tierKey := detectTierKey(reqClean); tierKey != "" {
+		if tierKey := config.DetectTierKey(reqClean); tierKey != "" {
 			if mapped := cfg.Routing.TierMap[tierKey]; mapped != "" {
 				if target, ok := lookupTarget(catalog, mapped); ok {
 					t := target
@@ -307,6 +308,11 @@ func ResolveWithIndex(cfg config.Config, index *ModelIndex, requestedModel strin
 			}
 		}
 	}
+	// Resolve this after breaker promotion: a demoted primary is a fallback,
+	// not an explicit request to spend additional quota. The utility check
+	// applies even when the user has disabled background rerouting.
+	primary.CodexFast = primary.Model.IsCodexFastVariant() && primary.Reason == "direct" &&
+		sig.SubagentMode == "" && !sig.IsCompaction && !isBackgroundUtilityRequest(reqClean, sig)
 	primary.SkipCache = sig.IsCompaction || background
 	for i := range fallbacks {
 		fallbacks[i].SkipCache = primary.SkipCache
@@ -449,6 +455,11 @@ func buildCatalog(cfg config.Config) map[string]ResolvedTarget {
 			put(trimmed, ResolvedTarget{Provider: p, Model: m, Ref: p.ID + "/" + m.ID})
 		}
 	}
+	// Fast is a picker-only alias. Never replace the ordinary ID or the
+	// provider-qualified reference used for default and fallback routes.
+	for p, m := range cfg.CodexFastVariants() {
+		put(m.Alias, ResolvedTarget{Provider: p, Model: m, Ref: p.ID + "/" + m.ID})
+	}
 	return out
 }
 
@@ -479,7 +490,7 @@ func IsConfiguredModel(cfg config.Config, requestedModel string) bool {
 	if _, ok := lookupTarget(catalog, reqClean); ok || cfg.Antigravity.UnlockOrchestrator && isOrchestratorPlaceholder(reqClean) {
 		return true
 	}
-	if tierKey := detectTierKey(reqClean); tierKey != "" && cfg.Routing.TierMap[tierKey] != "" {
+	if tierKey := config.DetectTierKey(reqClean); tierKey != "" && cfg.Routing.TierMap[tierKey] != "" {
 		if _, ok := lookupTarget(catalog, cfg.Routing.TierMap[tierKey]); ok {
 			return true
 		}
@@ -542,23 +553,6 @@ func cleanRequestedModel(raw, prefix string, catalog map[string]ResolvedTarget) 
 		s = strings.TrimPrefix(s, prefix)
 	}
 	return strings.TrimSpace(s)
-}
-
-func detectTierKey(req string) string {
-	l := strings.ToLower(strings.TrimSpace(req))
-	switch {
-	case l == "flash_lite" || l == "flash-lite" || l == "byom-lite" ||
-		strings.HasPrefix(l, "gemini-") && (strings.Contains(l, "flash-lite") || strings.Contains(l, "flash_lite")):
-		return "flash_lite"
-	case l == "flash" || l == "byom-fast" || l == "fast" ||
-		strings.HasPrefix(l, "gemini-") && strings.Contains(l, "flash"):
-		return "flash"
-	case l == "pro" || l == "byom-pro" || l == "deep" || l == "max" ||
-		(strings.HasPrefix(l, "gemini-") && (strings.Contains(l, "-pro") || strings.Contains(l, "neon") || strings.Contains(l, "carbon") || strings.Contains(l, "argon"))):
-		return "pro"
-	default:
-		return ""
-	}
 }
 
 // isOrchestratorPlaceholder reports whether req is Antigravity's special
