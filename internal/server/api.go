@@ -607,6 +607,7 @@ func resolveActionProvider(cfg config.Config, req providerActionReq) (config.Pro
 	// Probe/test actions carry no Models field; keep the saved models so
 	// reasoning probes (probeReasoning) also work for unsaved UI edits.
 	if saved != nil {
+		prov.FastMode = saved.FastMode
 		prov.Models = append([]config.ModelConfig(nil), saved.Models...)
 	}
 	if err := config.ValidateUpstreamURL(prov.BaseURL, cfg.Server.AllowInsecureLAN); err != nil {
@@ -1255,6 +1256,9 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 				"content": "Reply with exactly: OK",
 			}},
 		}
+		if tier := chatGPTTier(prov, modelID); tier != "" {
+			testPayload["service_tier"] = tier
+		}
 		if probeReasoning {
 			testPayload["reasoning"] = map[string]string{"effort": "low"}
 		}
@@ -1315,9 +1319,10 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var parsed struct {
-		ID    string `json:"id"`
-		Model string `json:"model"`
-		Usage struct {
+		ServiceTier string `json:"service_tier"`
+		ID          string `json:"id"`
+		Model       string `json:"model"`
+		Usage       struct {
 			InputTokens      int `json:"input_tokens"`
 			OutputTokens     int `json:"output_tokens"`
 			PromptTokens     int `json:"prompt_tokens"`
@@ -1339,6 +1344,7 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		if collected != nil {
 			parsed.ID = collected.ID
+			parsed.ServiceTier = collected.ServiceTier
 			parsed.Model = collected.Model
 			if collected.Usage != nil {
 				parsed.Usage.InputTokens = collected.Usage.InputTokens
@@ -1364,6 +1370,7 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 		"statusCode":   statusCode,
 		"latencyMs":    latencyMs,
 		"responseId":   parsed.ID,
+		"serviceTier":  parsed.ServiceTier,
 		"inputTokens":  inTok,
 		"outputTokens": outTok,
 	})
@@ -1493,6 +1500,7 @@ func (s *Server) handleTestTools(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
+		rReq.ServiceTier = chatGPTTier(prov, modelID)
 		raw, _ := json.Marshal(rReq)
 		_ = json.Unmarshal(raw, &payloadMap)
 	default:

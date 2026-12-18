@@ -651,6 +651,7 @@
     background: var(--by-muted);
     border-bottom: 1px solid var(--by-line);
   }
+  .catalog-fast { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: var(--text-xs); cursor: pointer; }
   .catalog-group-title {
     display: flex;
     align-items: center;
@@ -4697,7 +4698,7 @@ function renderModelCatalog() {
   const active = document.activeElement;
   const focusTarget = active && host.contains?.(active) ? {
     id: active.id || '',
-    cls: ['cat-en', 'cat-test', 'cat-configure'].find((name) => active.classList?.contains(name)) || '',
+    cls: ['cat-en', 'cat-fast', 'cat-test', 'cat-configure'].find((name) => active.classList?.contains(name)) || '',
     p: active.dataset?.p || '',
     m: active.dataset?.m || '',
   } : null;
@@ -4785,6 +4786,11 @@ function renderModelCatalog() {
           '<span class="catalog-group-meta">' + esc(kind) + '</span>' +
           (!p.enabled ? '<span class="badge b-gray">' + esc(t('catalog.disabled')) + '</span>' : '') +
         '</div>' +
+        (p.auth === 'chatgpt-oauth' && p.models.some((m) => /^gpt-/i.test(m.id)) ?
+          '<label class="catalog-fast" title="Request priority processing for GPT models. May use more quota.">Fast' +
+            '<span class="switch"><input type="checkbox" switch role="switch" class="cat-fast" data-p="' + esc(p.id) + '"' +
+              (p.fastMode ? ' checked' : '') + (state.savingConfig || state.offline ? ' disabled' : '') + '><span class="switch-track"></span></span>' +
+          '</label>' : '') +
       '</div>' +
       rows +
     '</div>';
@@ -4801,6 +4807,9 @@ function renderModelCatalog() {
     host.innerHTML = '<div class="empty-state">' + esc(t('catalog.empty_search')) + '</div>';
   }
 
+  host.querySelectorAll?.('.cat-fast').forEach((el) => {
+    el.onchange = () => toggleCatalogFast(el.dataset.p, el);
+  });
   host.querySelectorAll?.('.cat-en').forEach((el) => {
     el.onchange = () => toggleCatalogModel(el.dataset.p, el.dataset.m, el);
   });
@@ -4838,6 +4847,32 @@ function renderModelCatalog() {
           )
         : null;
     if (target && !target.disabled) target.focus({ preventScroll: true });
+  }
+}
+
+async function toggleCatalogFast(pid, el) {
+  if (state.savingConfig || state.offline) { renderModelCatalog(); return; }
+  const enabled = el.checked;
+  state.savingConfig = true;
+  el.disabled = true;
+  try {
+    // Change only the saved provider, without committing other Connect drafts.
+    const cfg = (await api('/api/config', 'GET')).config;
+    const saved = cfg.providers.find((p) => p.id === pid && p.auth === 'chatgpt-oauth');
+    if (!saved) throw new Error(t('catalog.toggle_unsaved'));
+    saved.fastMode = enabled;
+    const res = await api('/api/config', 'PUT', cfg);
+    state.configWriteSeq++;
+    const actual = res.config?.providers?.find((p) => p.id === pid);
+    if (!actual || !!actual.fastMode !== enabled) throw new Error('Fast mode was not saved');
+    const current = state.config.providers.find((p) => p.id === pid);
+    if (current) current.fastMode = enabled;
+    if (res.syncError) toast(t('catalog.toggle_sync_note', { name: 'Fast', error: res.syncError }), 'err');
+  } catch (err) {
+    toast(t('catalog.toggle_failed', { name: 'Fast', error: err.message }), 'err');
+  } finally {
+    state.savingConfig = false;
+    renderModelCatalog();
   }
 }
 
@@ -6850,7 +6885,7 @@ async function runProbe(providerOrId, modelId, btn) {
         err: res.error || '',
       };
     }
-    if (res.ok) toast(t('provider.probe_ok', { provider: res.providerId, model: res.modelId, ms: res.latencyMs }));
+    if (res.ok) toast(t('provider.probe_ok', { provider: res.providerId, model: res.modelId, ms: res.latencyMs }) + (res.serviceTier ? ' · ' + res.serviceTier : ''));
     else toast(t('provider.probe_failed', { provider: res.providerId, error: res.error }), 'err');
     await loadAll(true);
   } catch (err) {
