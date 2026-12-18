@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -179,6 +180,14 @@ func validateConfig(cfg *Config, strictSubagentEfforts bool) error {
 		return err
 	}
 	cfg.Routing.FallbackOnStatuses = normalizedStatuses
+
+	if len(cfg.Routing.FallbackPools) > 0 {
+		normalizedPools, err := normalizeFallbackPools(cfg.Routing.FallbackPools)
+		if err != nil {
+			return err
+		}
+		cfg.Routing.FallbackPools = normalizedPools
+	}
 
 	knownSubagentModes := map[string]bool{
 		"research": true, "browser": true, "self": true, "swarm": true,
@@ -502,6 +511,59 @@ func normalizeFallbackOnStatuses(in []string) ([]string, error) {
 	}
 	if len(out) == 0 {
 		return nil, nil
+	}
+	return out, nil
+}
+
+// normalizeFallbackPools trims, dedupes and validates routing.fallbackPools,
+// rejecting empty pool names/lists, invalid model references, and models
+// assigned to more than one pool.
+func normalizeFallbackPools(in map[string]FallbackPoolConfig) (map[string]FallbackPoolConfig, error) {
+	names := make([]string, 0, len(in))
+	for name := range in {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	out := make(map[string]FallbackPoolConfig, len(in))
+	modelOwner := make(map[string]string)
+	for _, rawName := range names {
+		name := strings.TrimSpace(rawName)
+		if name == "" {
+			return nil, errors.New("routing.fallbackPools name is required")
+		}
+		if _, dupName := out[name]; dupName {
+			return nil, fmt.Errorf("duplicate routing.fallbackPools name %q", name)
+		}
+		pool := in[rawName]
+		models := make([]string, 0, len(pool.Models))
+		seenInPool := make(map[string]bool, len(pool.Models))
+		for i, rawRef := range pool.Models {
+			ref := strings.TrimSpace(rawRef)
+			if ref == "" || !strings.Contains(ref, "/") || strings.HasPrefix(ref, "/") || strings.HasSuffix(ref, "/") {
+				return nil, fmt.Errorf("routing.fallbackPools[%q].models[%d] must be a non-empty provider/model reference", name, i)
+			}
+			key := strings.ToLower(ref)
+			if prevPool, exists := modelOwner[key]; exists && prevPool != name {
+				return nil, fmt.Errorf("routing.fallbackPools: model %q belongs to both %q and %q", ref, prevPool, name)
+			}
+			if !seenInPool[key] {
+				seenInPool[key] = true
+				modelOwner[key] = name
+				models = append(models, ref)
+			}
+		}
+		if len(models) == 0 {
+			return nil, fmt.Errorf("routing.fallbackPools[%q].models must contain at least one model", name)
+		}
+		var isolated *bool
+		if pool.Isolated != nil {
+			isolated = boolPtr(*pool.Isolated)
+		}
+		out[name] = FallbackPoolConfig{
+			Models:   models,
+			Isolated: isolated,
+		}
 	}
 	return out, nil
 }

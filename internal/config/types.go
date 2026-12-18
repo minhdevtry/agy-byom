@@ -157,6 +157,15 @@ type SubagentRouteConfig struct {
 	Effort string `json:"effort,omitempty"`
 }
 
+type FallbackPoolConfig struct {
+	Models   []string `json:"models"`
+	Isolated *bool    `json:"isolated,omitempty"` // Default true: keep failover strictly inside this pool
+}
+
+func (p FallbackPoolConfig) IsIsolated() bool {
+	return p.Isolated == nil || *p.Isolated
+}
+
 type RoutingConfig struct {
 	DefaultModel           string                         `json:"defaultModel"` // "provider/model" or alias
 	TierMap                map[string]string              `json:"tierMap"`      // flash, flash_lite, pro -> "provider/model"
@@ -170,6 +179,7 @@ type RoutingConfig struct {
 	MultimodalModel        string                         `json:"multimodalModel"`     // e.g., "qwen/qwen4-max"
 	FallbackEnabled        bool                           `json:"fallbackEnabled"`
 	FallbackOrder          []string                       `json:"fallbackOrder"`                // Ordered list of "provider/model"
+	FallbackPools          map[string]FallbackPoolConfig  `json:"fallbackPools,omitempty"`      // Named failover pools ("pool": {"models": [...], "isolated": true})
 	FallbackOnStatuses     []string                       `json:"fallbackOnStatuses,omitempty"` // Extra upstream statuses that continue to the next fallback: "400".."599", "4xx", "5xx", "any". Empty keeps transport errors, 5xx, 429, 408 and context-budget overflow
 	PromptCacheControl     bool                           `json:"promptCacheControl"`           // Inject Anthropic ephemeral cache_control breakpoints
 }

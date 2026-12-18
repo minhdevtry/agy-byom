@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -959,6 +960,18 @@ func danglingRoutingRefs(cfg config.Config) []string {
 	}
 	for i, ref := range cfg.Routing.FallbackOrder {
 		check(fmt.Sprintf("fallbackOrder[%d]", i), ref)
+	}
+	if len(cfg.Routing.FallbackPools) > 0 {
+		poolNames := make([]string, 0, len(cfg.Routing.FallbackPools))
+		for name := range cfg.Routing.FallbackPools {
+			poolNames = append(poolNames, name)
+		}
+		sort.Strings(poolNames)
+		for _, poolName := range poolNames {
+			for i, ref := range cfg.Routing.FallbackPools[poolName].Models {
+				check(fmt.Sprintf("fallbackPools.%s[%d]", poolName, i), ref)
+			}
+		}
 	}
 	return out
 }

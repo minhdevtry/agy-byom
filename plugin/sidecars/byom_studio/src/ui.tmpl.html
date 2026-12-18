@@ -1070,6 +1070,10 @@
   .subagent-grid { display: grid; grid-template-columns: 1fr; gap: 10px; transition: opacity 0.15s ease; }
   .subagent-grid.is-disabled { opacity: 0.56; }
   .subagent-mode-row { border: 1px solid var(--by-line); border-radius: var(--r-md); padding: 10px; min-width: 0; }
+  .rt-pool-card { border: 1px solid var(--by-line); border-radius: var(--r-md); padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .rt-pool-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rt-pool-head .rt-pool-name { flex: 1; min-width: 120px; }
+  .rt-pool-iso { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); }
   .subagent-mode-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
   .subagent-mode-name { font-size: var(--text-sm); font-weight: 600; }
   .subagent-status { min-height: 1.3em; margin-top: 6px; }
@@ -1742,6 +1746,16 @@
           <div class="grid-1" style="margin-top:8px;">
             <div class="field"><label for="rt-mm-model" data-i18n="routing.mm_model">Multimodal target model</label><select id="rt-mm-model"></select></div>
             <div class="field"><label for="rt-fallback-order"><span data-i18n="routing.fallback_order_prefix">Fallback order (one</span> <code>provider/model</code> <span data-i18n="routing.fallback_order_suffix">per line)</span></label><textarea id="rt-fallback-order" rows="3"></textarea></div>
+            <div class="field" id="rt-fallback-pools-box">
+              <div class="rt-pool-head">
+                <div style="flex:1;min-width:140px;">
+                  <label data-i18n="routing.fallback_pools_label">Fallback pools (isolated by pool)</label>
+                  <div class="mut" data-i18n="routing.fallback_pools_desc">Keep failover within each named pool instead of jumping to the global fallback order.</div>
+                </div>
+                <button type="button" class="btn btn-sm" id="btn-add-fallback-pool" data-i18n="routing.fallback_pools_add">+ Add pool</button>
+              </div>
+              <div id="rt-fallback-pools-list" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;"></div>
+            </div>
           </div>
           <div class="divider"></div>
           <div class="toggle-row">
@@ -4386,6 +4400,63 @@ function updateSubagentGridEnabled() {
   grid.querySelectorAll('select').forEach((select) => { select.disabled = !enabled; });
 }
 
+function fallbackPoolCardHTML(name, modelsText, isolated) {
+  return (
+    '<div class="rt-pool-card">' +
+      '<div class="rt-pool-head">' +
+        '<input type="text" class="rt-pool-name" value="' + esc(name || '') + '" placeholder="' + esc(t('routing.fallback_pools_name_placeholder')) + '" />' +
+        '<span class="rt-pool-iso"><span>' + esc(t('routing.fallback_pools_isolated')) + '</span><label class="switch"><input type="checkbox" class="rt-pool-isolated"' + (isolated !== false ? ' checked' : '') + ' aria-label="' + esc(t('routing.fallback_pools_isolated')) + '" /><span class="switch-track" aria-hidden="true"></span></label></span>' +
+        '<button type="button" class="btn btn-sm rt-pool-remove">' + esc(t('routing.fallback_pools_remove')) + '</button>' +
+      '</div>' +
+      '<textarea class="rt-pool-models" rows="3" placeholder="' + esc(t('routing.fallback_pools_models_placeholder')) + '">' + esc(modelsText || '') + '</textarea>' +
+    '</div>'
+  );
+}
+
+function renderFallbackPoolCards(cards) {
+  const host = $('#rt-fallback-pools-list');
+  if (!host) return;
+  if (!cards || cards.length === 0) {
+    host.innerHTML = '<div class="mut rt-pools-empty">' + esc(t('routing.fallback_pools_empty')) + '</div>';
+    return;
+  }
+  host.innerHTML = cards.map((c) => fallbackPoolCardHTML(c.name, c.modelsText, c.isolated)).join('');
+}
+
+function renderFallbackPools(pools) {
+  const entries = pools && typeof pools === 'object' && !Array.isArray(pools)
+    ? Object.keys(pools).sort().map((name) => {
+        const p = pools[name] || {};
+        return {
+          name,
+          modelsText: Array.isArray(p.models) ? p.models.join('\n') : '',
+          isolated: p.isolated !== false,
+        };
+      })
+    : [];
+  renderFallbackPoolCards(entries);
+}
+
+function collectFallbackPoolCardsFromDOM() {
+  const host = $('#rt-fallback-pools-list');
+  if (!host) return [];
+  return Array.from(host.querySelectorAll('.rt-pool-card')).map((card) => ({
+    name: card.querySelector('.rt-pool-name')?.value || '',
+    modelsText: card.querySelector('.rt-pool-models')?.value || '',
+    isolated: card.querySelector('.rt-pool-isolated')?.checked !== false,
+  }));
+}
+
+function appendEmptyFallbackPoolCard() {
+  const host = $('#rt-fallback-pools-list');
+  if (!host) return;
+  host.querySelector('.rt-pools-empty')?.remove();
+  host.insertAdjacentHTML('beforeend', fallbackPoolCardHTML('', '', true));
+  const cards = host.querySelectorAll('.rt-pool-card');
+  cards[cards.length - 1]?.querySelector('.rt-pool-name')?.focus();
+  markDirty(true);
+}
+
 function renderRoutingForm() {
   if (!state.config) return;
   const rt = state.config.routing || {};
@@ -4405,6 +4476,7 @@ function renderRoutingForm() {
   $('#rt-mm-route').checked = !!rt.multimodalAutoRoute;
   $('#rt-fallback-enabled').checked = !!rt.fallbackEnabled;
   $('#rt-fallback-order').value = (rt.fallbackOrder || []).join('\n');
+  renderFallbackPools(rt.fallbackPools || {});
   $('#rt-prompt-cache').checked = !!rt.promptCacheControl;
 
   $('#gd-rpm').value = gd.maxRequestsPerMinute ?? 120;
@@ -4589,7 +4661,7 @@ function captureRoutingFormValues() {
       values[el.id] = el.type === 'checkbox' ? { checked: el.checked } : { value: el.value };
     });
   });
-  return { values, activeId };
+  return { values, activeId, fallbackPoolsDraft: collectFallbackPoolCardsFromDOM() };
 }
 
 function rerenderRoutingFormPreservingDrafts() {
@@ -4599,6 +4671,7 @@ function rerenderRoutingFormPreservingDrafts() {
   }
   const snapshot = captureRoutingFormValues();
   renderRoutingForm();
+  if (Array.isArray(snapshot.fallbackPoolsDraft)) renderFallbackPoolCards(snapshot.fallbackPoolsDraft);
   for (const [id, saved] of Object.entries(snapshot.values)) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -4639,6 +4712,17 @@ function collectRoutingAndSync() {
   rt.multimodalModel = $('#rt-mm-model').value;
   rt.fallbackEnabled = $('#rt-fallback-enabled').checked;
   rt.fallbackOrder = $('#rt-fallback-order').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if ($('#rt-fallback-pools-list')) {
+    const nextPools = {};
+    for (const card of collectFallbackPoolCardsFromDOM()) {
+      const poolName = card.name.trim();
+      const models = card.modelsText.split('\n').map((s) => s.trim()).filter(Boolean);
+      if (!poolName && models.length === 0) continue;
+      nextPools[poolName] = { models, isolated: !!card.isolated };
+    }
+    if (Object.keys(nextPools).length > 0) rt.fallbackPools = nextPools;
+    else delete rt.fallbackPools;
+  }
   rt.promptCacheControl = $('#rt-prompt-cache').checked;
   rt.subagentRoutingEnabled = $('#rt-subagent-enabled').checked;
   const rawRoutes = rt.subagentRoutes && typeof rt.subagentRoutes === 'object' && !Array.isArray(rt.subagentRoutes) ? rt.subagentRoutes : {};
@@ -5662,6 +5746,16 @@ function init() {
   $('#btn-import-config').onclick = importConfigFromTransfer;
   $('#transfer-card').addEventListener('change', (e) => e.stopPropagation());
   $('#transfer-card').addEventListener('input', (e) => e.stopPropagation());
+  $('#btn-add-fallback-pool')?.addEventListener('click', appendEmptyFallbackPoolCard);
+  $('#rt-fallback-pools-list')?.addEventListener('click', (e) => {
+    const rm = e.target.closest?.('.rt-pool-remove');
+    if (!rm) return;
+    rm.closest('.rt-pool-card')?.remove();
+    if ($('#rt-fallback-pools-list') && !$('#rt-fallback-pools-list').querySelector('.rt-pool-card')) {
+      renderFallbackPoolCards([]);
+    }
+    markDirty(true);
+  });
   ['#sub-routing', '#sub-integration', '#panel-advanced'].forEach((s) => {
     $(s).addEventListener('change', () => markDirty(true));
     $(s).addEventListener('input', () => markDirty(true));
