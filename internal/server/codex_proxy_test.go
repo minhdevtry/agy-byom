@@ -421,3 +421,45 @@ func TestProviderTestToolsCodex(t *testing.T) {
 		t.Fatalf("codex tools payload must omit parallel_tool_calls: %v", p)
 	}
 }
+
+func TestChatGPTFastMode(t *testing.T) {
+	cap := &codexCapture{}
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cap.record(r); codexSSE(w, "OK") }))
+	defer backend.Close()
+	srv := newCodexTestServer(t, newFakeSIWCIssuer(t), backend.URL)
+	for _, on := range []bool{false, true, false} {
+		cfg := srv.store.Get()
+		cfg.Providers[0].FastMode = on
+		if _, err := srv.store.UpdateFromAPI(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.store.Load(); err != nil {
+			t.Fatal(err)
+		}
+		target := codexTestTarget(srv)
+		if target.Provider.FastMode != on {
+			t.Fatal("Fast mode not persisted")
+		}
+		var req protocol.GeminiRequest
+		if err := json.Unmarshal([]byte(siwcTestBody), &req); err != nil {
+			t.Fatal(err)
+		}
+		_, _, _, _, _, err := srv.executeResponsesTarget(context.Background(), httptest.NewRecorder(), srv.store.Get(), &req, target, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cap.mu.Lock()
+		v, exists := cap.payloads[len(cap.payloads)-1]["service_tier"]
+		cap.mu.Unlock()
+		if exists != on || (on && v != "priority") {
+			t.Fatalf("Fast %v got %v", on, v)
+		}
+		if chatGPTTier(target.Provider, "other") != "" {
+			t.Fatal("non-GPT model affected")
+		}
+		target.Provider.AuthType = "bearer"
+		if chatGPTTier(target.Provider, "gpt-test") != "" {
+			t.Fatal("API key affected")
+		}
+	}
+}

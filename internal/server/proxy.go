@@ -1030,6 +1030,14 @@ type accountUpstreamFailure struct {
 func (e *accountUpstreamFailure) Error() string { return e.Err.Error() }
 func (e *accountUpstreamFailure) Unwrap() error { return e.Err }
 
+// Only ChatGPT subscription GPTs can opt into priority processing.
+func chatGPTTier(p config.ProviderConfig, model string) string {
+	if p.FastMode && p.AuthType == "chatgpt-oauth" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-") {
+		return "priority"
+	}
+	return ""
+}
+
 // executeResponsesOnce performs ONE upstream attempt for a resolved token.
 // For subscription accounts ti is the selected pool account; for plain
 // openai-responses providers ti is zero and isSIWC is false.
@@ -1094,6 +1102,7 @@ func (s *Server) executeResponsesOnce(
 			*actualEffort = strings.ToLower(strings.TrimSpace(rReq.Reasoning.Effort))
 		}
 	}
+	rReq.ServiceTier = chatGPTTier(prov, target.Model.ID)
 	payload, err := json.Marshal(rReq)
 	if err != nil {
 		return http.StatusInternalServerError, 0, protocol.UsageSnapshot{}, err
