@@ -6,6 +6,10 @@ All notable changes to **agy-byom** are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Windows: models added in BYOM Studio no longer stay hidden until Antigravity is quit and reopened.** The gateway variables were written to the user environment only once a BYOM model existed, and taken out again when every model was turned off. Antigravity reads its environment only when it starts, so one opened right after install (or while every model was off) never asked the gateway for its model list, and the models added afterwards did not appear in the picker even after its refresh button. The running gateway now writes them whether or not a model exists yet; they still exist only while the gateway runs, and `agy-byom uninstall` and `AGY_BYOM_NO_USER_ENV=1` still remove them. Verified on Windows 10 with Antigravity Desktop App 2.42: with the variables in place, a model turned on in BYOM Studio appears after the picker's refresh, and one turned off disappears, with no restart.
+- **Tests no longer touch the real Windows user environment.** On a Windows machine with agy-byom installed, `go test` could remove or repoint the gateway variables in `HKCU\Environment`, because sync tests called the real registry. A test binary now reads an empty user environment and its writes go nowhere.
+
 ## [1.5.11] - 2026-12-18
 
 ### Added
