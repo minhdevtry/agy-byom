@@ -34,7 +34,12 @@ import (
 // its environment only when it starts, so an Antigravity opened right after
 // install without them never asks the gateway for its catalog, and the models
 // then added in BYOM Studio stay hidden until it is quit and reopened. With
-// them in place the picker's refresh shows new models at once.
+// them in place the picker's refresh shows new models at once. All of them
+// are needed: the catalog comes through CLOUD_CODE_URL, but a BYOM chat also
+// needs the key in Antigravity's environment. The cost is that, while the
+// gateway runs, native traffic goes through its passthrough before any BYOM
+// model is used, and programs started afterwards see the placeholder key
+// unless the user set their own; AGY_BYOM_NO_USER_ENV=1 opts out.
 
 // winEnvOwnerVar records the gateway URL agy-byom wrote, so a later port
 // change or uninstall only touches values agy-byom set itself.
