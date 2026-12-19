@@ -318,11 +318,22 @@ func needsCloudCodeHook(cfg config.Config) bool {
 	return hasEnabledBYOMModels(cfg) || cfg.Antigravity.UnlockOrchestrator || len(cfg.Antigravity.ExtraOrchestrators) > 0
 }
 
+// desktopHookWanted reports whether ApplySync installs the desktop hook. On
+// Linux and macOS it follows needsCloudCodeHook. On Windows the hook is the
+// launcher plus the user environment, which Antigravity reads only when it
+// starts, so it stays even before the first BYOM model exists: otherwise
+// models added later in BYOM Studio stay hidden until Antigravity is quit and
+// reopened. The user environment still follows the gateway (winenv.go).
+func desktopHookWanted(goos string, cfg config.Config) bool {
+	return goos == "windows" || needsCloudCodeHook(cfg)
+}
+
 // ApplySync enables ALL surfaces (desktop env hook, CLI settings.json, hub
 // settings.json used by the Antigravity IDE 2.9+ hub, IDE user settings) when
 // BYOM models or CloudCode overrides are active, and cleans up gateway
 // overrides when everything is disabled so native Antigravity models are never
-// hijacked into an empty proxy.
+// hijacked into an empty proxy. The Windows desktop hook is the exception: it
+// stays while the gateway runs (desktopHookWanted).
 //
 // SyncStatus.SettingsChanged is set to true iff at least one of those
 // surfaces actually changed bytes on disk.
@@ -341,7 +352,7 @@ func ApplySync(cfg config.Config) (SyncStatus, error) {
 	defer unlock()
 
 	hookBefore := snapshotPaths(desktopHookApplyPaths())
-	if !needsCloudCodeHook(cfg) {
+	if !desktopHookWanted(runtime.GOOS, cfg) {
 		if _, err := RemoveDesktopHook(); err != nil {
 			return SyncStatus{}, fmt.Errorf("remove desktop env hook: %w", err)
 		}
