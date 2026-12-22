@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -43,7 +44,11 @@ import (
 
 // winEnvOwnerVar records the gateway URL agy-byom wrote, so a later port
 // change or uninstall only touches values agy-byom set itself.
-const winEnvOwnerVar = "AGY_BYOM_USER_ENV"
+const (
+	winEnvOwnerVar       = "AGY_BYOM_USER_ENV"
+	winEnvBundleVar      = "SSL_CERT_FILE"
+	winEnvBundleOwnerVar = "AGY_BYOM_USER_SSL_CERT_FILE"
+)
 
 var winEnvURLVars = []string{"CLOUD_CODE_URL", "GOOGLE_GEMINI_BASE_URL", "AICODE_ENDPOINT_URL"}
 
@@ -59,13 +64,14 @@ type winEnvChange struct {
 }
 
 func winEnvNames() []string {
-	return append(append(append([]string{}, winEnvURLVars...), winEnvKeyVars...), winEnvOwnerVar)
+	names := append(append([]string{}, winEnvURLVars...), winEnvKeyVars...)
+	return append(names, winEnvOwnerVar, winEnvBundleVar, winEnvBundleOwnerVar)
 }
 
 // planWinEnvInstall returns the changes that point the user environment at
 // base, and the variables left alone because the user set them to something
 // else (in the user or the machine environment).
-func planWinEnvInstall(user, machine map[string]string, base string) (changes []winEnvChange, kept []string) {
+func planWinEnvInstall(user, machine map[string]string, base, bundlePath string) (changes []winEnvChange, kept []string) {
 	owned := user[winEnvOwnerVar]
 	ours := false
 	for _, n := range winEnvURLVars {
@@ -91,6 +97,23 @@ func planWinEnvInstall(user, machine map[string]string, base string) (changes []
 	if !hasKey {
 		changes = append(changes, winEnvChange{"GEMINI_API_KEY", winEnvLocalKey})
 	}
+	if bundlePath != "" {
+		ownedBundle := user[winEnvBundleOwnerVar]
+		cur := user[winEnvBundleVar]
+		switch {
+		case cur == bundlePath:
+			if ownedBundle != bundlePath {
+				changes = append(changes, winEnvChange{winEnvBundleOwnerVar, bundlePath})
+			}
+		case cur == "" && machine[winEnvBundleVar] == "", cur != "" && cur == ownedBundle:
+			changes = append(changes, winEnvChange{winEnvBundleVar, bundlePath})
+			if ownedBundle != bundlePath {
+				changes = append(changes, winEnvChange{winEnvBundleOwnerVar, bundlePath})
+			}
+		default:
+			kept = append(kept, winEnvBundleVar)
+		}
+	}
 	if ours && owned != base {
 		changes = append(changes, winEnvChange{winEnvOwnerVar, base})
 	}
@@ -108,6 +131,12 @@ func planWinEnvRemove(user map[string]string, base string) []winEnvChange {
 	}
 	if user["GEMINI_API_KEY"] == winEnvLocalKey {
 		changes = append(changes, winEnvChange{Name: "GEMINI_API_KEY"})
+	}
+	if ownedBundle := user[winEnvBundleOwnerVar]; ownedBundle != "" {
+		if user[winEnvBundleVar] == ownedBundle {
+			changes = append(changes, winEnvChange{Name: winEnvBundleVar})
+		}
+		changes = append(changes, winEnvChange{Name: winEnvBundleOwnerVar})
 	}
 	if owned != "" {
 		changes = append(changes, winEnvChange{Name: winEnvOwnerVar})
@@ -165,7 +194,7 @@ func writeWinEnvPowerShell(changes []winEnvChange) error {
 // syncWindowsUserEnv points the user environment at base (install=true) or
 // takes out what agy-byom wrote. It returns the variables kept because the
 // user had set them, and writes nothing when no change is needed.
-func syncWindowsUserEnv(base string, install bool) (kept []string, err error) {
+func syncWindowsUserEnv(base, bundlePath string, install bool) (kept []string, err error) {
 	if os.Getenv("AGY_BYOM_NO_USER_ENV") == "1" {
 		install = false
 	}
@@ -176,7 +205,7 @@ func syncWindowsUserEnv(base string, install bool) (kept []string, err error) {
 	var changes []winEnvChange
 	if install {
 		machine, _ := readWinEnv(true, winEnvNames())
-		changes, kept = planWinEnvInstall(user, machine, base)
+		changes, kept = planWinEnvInstall(user, machine, base, bundlePath)
 	} else {
 		changes = planWinEnvRemove(user, base)
 	}
@@ -220,6 +249,12 @@ func ClaimWindowsUserEnv(cfg config.Config) (release func(), err error) {
 }
 
 func claimWinEnv(cfg config.Config) (func(), error) {
-	_, err := syncWindowsUserEnv(EndpointBase(cfg), true)
-	return func() { _, _ = syncWindowsUserEnv("", false) }, err
+	var bundlePath string
+	if envPath, err := envScriptPath(); err == nil {
+		if certPaths, err := EnsureLocalCerts(DefaultCertsDir(filepath.Dir(envPath))); err == nil {
+			bundlePath = certPaths.BundlePath
+		}
+	}
+	_, err := syncWindowsUserEnv(EndpointBase(cfg), bundlePath, true)
+	return func() { _, _ = syncWindowsUserEnv("", "", false) }, err
 }

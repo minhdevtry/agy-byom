@@ -12,7 +12,7 @@ const testBase = "http://127.0.0.1:24180"
 
 func TestPlanWinEnvInstall(t *testing.T) {
 	t.Run("fresh machine gets every variable and the owner mark", func(t *testing.T) {
-		changes, kept := planWinEnvInstall(map[string]string{}, map[string]string{}, testBase)
+		changes, kept := planWinEnvInstall(map[string]string{}, map[string]string{}, testBase, "")
 		want := []winEnvChange{
 			{"CLOUD_CODE_URL", testBase}, {"GOOGLE_GEMINI_BASE_URL", testBase}, {"AICODE_ENDPOINT_URL", testBase},
 			{"GEMINI_API_KEY", winEnvLocalKey}, {winEnvOwnerVar, testBase},
@@ -24,7 +24,7 @@ func TestPlanWinEnvInstall(t *testing.T) {
 	t.Run("already in place writes nothing", func(t *testing.T) {
 		user := map[string]string{"CLOUD_CODE_URL": testBase, "GOOGLE_GEMINI_BASE_URL": testBase, "AICODE_ENDPOINT_URL": testBase,
 			"GEMINI_API_KEY": winEnvLocalKey, winEnvOwnerVar: testBase}
-		if changes, kept := planWinEnvInstall(user, nil, testBase); len(changes) != 0 || kept != nil {
+		if changes, kept := planWinEnvInstall(user, nil, testBase, ""); len(changes) != 0 || kept != nil {
 			t.Fatalf("changes=%v kept=%v", changes, kept)
 		}
 	})
@@ -32,7 +32,7 @@ func TestPlanWinEnvInstall(t *testing.T) {
 		old := "http://127.0.0.1:24999"
 		user := map[string]string{"CLOUD_CODE_URL": old, "GOOGLE_GEMINI_BASE_URL": "http://127.0.0.1:24181", "AICODE_ENDPOINT_URL": old,
 			"GEMINI_API_KEY": winEnvLocalKey, winEnvOwnerVar: old}
-		changes, kept := planWinEnvInstall(user, nil, testBase)
+		changes, kept := planWinEnvInstall(user, nil, testBase, "")
 		want := []winEnvChange{{"CLOUD_CODE_URL", testBase}, {"AICODE_ENDPOINT_URL", testBase}, {winEnvOwnerVar, testBase}}
 		if !reflect.DeepEqual(changes, want) || !reflect.DeepEqual(kept, []string{"GOOGLE_GEMINI_BASE_URL"}) {
 			t.Fatalf("changes=%v kept=%v", changes, kept)
@@ -41,10 +41,38 @@ func TestPlanWinEnvInstall(t *testing.T) {
 	t.Run("the user's own values and keys are kept", func(t *testing.T) {
 		user := map[string]string{"CLOUD_CODE_URL": "http://127.0.0.1:24181", "GOOGLE_API_KEY": "real"}
 		machine := map[string]string{"AICODE_ENDPOINT_URL": "http://proxy"}
-		changes, kept := planWinEnvInstall(user, machine, testBase)
+		changes, kept := planWinEnvInstall(user, machine, testBase, "")
 		want := []winEnvChange{{"GOOGLE_GEMINI_BASE_URL", testBase}, {winEnvOwnerVar, testBase}}
 		if !reflect.DeepEqual(changes, want) || !reflect.DeepEqual(kept, []string{"CLOUD_CODE_URL", "AICODE_ENDPOINT_URL"}) {
 			t.Fatalf("changes=%v kept=%v", changes, kept)
+		}
+	})
+	t.Run("SSL_CERT_FILE is installed, tracked, kept when user-owned, and removed cleanly", func(t *testing.T) {
+		bundle := `C:\Users\me\AppData\Roaming\agy-byom\certs\ca-bundle.pem`
+		changes, kept := planWinEnvInstall(map[string]string{}, map[string]string{}, testBase, bundle)
+		want := []winEnvChange{
+			{"CLOUD_CODE_URL", testBase}, {"GOOGLE_GEMINI_BASE_URL", testBase}, {"AICODE_ENDPOINT_URL", testBase},
+			{"GEMINI_API_KEY", winEnvLocalKey},
+			{winEnvBundleVar, bundle}, {winEnvBundleOwnerVar, bundle},
+			{winEnvOwnerVar, testBase},
+		}
+		if !reflect.DeepEqual(changes, want) || kept != nil {
+			t.Fatalf("install: changes=%v kept=%v", changes, kept)
+		}
+		// User-set SSL_CERT_FILE is left untouched and reported in kept.
+		userOwned := map[string]string{winEnvBundleVar: `C:\custom\ca.pem`}
+		_, kept = planWinEnvInstall(userOwned, nil, testBase, bundle)
+		if !reflect.DeepEqual(kept, []string{winEnvBundleVar}) {
+			t.Fatalf("kept=%v, want [%s]", kept, winEnvBundleVar)
+		}
+		// Remove deletes SSL_CERT_FILE only when owned by agy-byom.
+		rm := planWinEnvRemove(map[string]string{winEnvBundleVar: bundle, winEnvBundleOwnerVar: bundle}, "")
+		if !reflect.DeepEqual(rm, []winEnvChange{{Name: winEnvBundleVar}, {Name: winEnvBundleOwnerVar}}) {
+			t.Fatalf("remove owned: got %v", rm)
+		}
+		rmCustom := planWinEnvRemove(map[string]string{winEnvBundleVar: `C:\custom\ca.pem`, winEnvBundleOwnerVar: bundle}, "")
+		if !reflect.DeepEqual(rmCustom, []winEnvChange{{Name: winEnvBundleOwnerVar}}) {
+			t.Fatalf("remove user-overridden: got %v", rmCustom)
 		}
 	})
 }
@@ -105,18 +133,18 @@ func TestSyncWindowsUserEnvRoundTrip(t *testing.T) {
 	user := map[string]string{"PATH": `C:\x`}
 	writes := fakeWinEnv(t, user)
 
-	if _, err := syncWindowsUserEnv(testBase, true); err != nil {
+	if _, err := syncWindowsUserEnv(testBase, "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !windowsUserEnvActive() || user["GEMINI_API_KEY"] != winEnvLocalKey {
 		t.Fatalf("after install: %v", user)
 	}
-	if _, err := syncWindowsUserEnv(testBase, true); err != nil || *writes != 1 {
+	if _, err := syncWindowsUserEnv(testBase, "", true); err != nil || *writes != 1 {
 		t.Fatalf("a second sync must not write again: writes=%d err=%v", *writes, err)
 	}
 
 	t.Setenv("AGY_BYOM_NO_USER_ENV", "1")
-	if _, err := syncWindowsUserEnv(testBase, true); err != nil {
+	if _, err := syncWindowsUserEnv(testBase, "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(user, map[string]string{"PATH": `C:\x`}) || windowsUserEnvActive() {

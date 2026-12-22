@@ -245,7 +245,28 @@ func readSystemCABundle(excludePath string) []byte {
 			return raw
 		}
 	}
+	if runtime.GOOS == "windows" {
+		return readWindowsRootCABundle()
+	}
 	return nil
+}
+
+// readWindowsRootCABundle exports non-expired root CA certificates from the
+// Windows LocalMachine and CurrentUser Root stores (deduplicated by Thumbprint)
+// as PEM bytes. It is read-only and never modifies the Windows trust store.
+func readWindowsRootCABundle() []byte {
+	const ps = `$seen = @{}; $now = Get-Date; $out = [System.Text.StringBuilder]::new(); ` +
+		`foreach ($store in 'Cert:\LocalMachine\Root','Cert:\CurrentUser\Root') { ` +
+		`Get-ChildItem -Path $store -ErrorAction SilentlyContinue | Where-Object { $_.NotAfter -gt $now } | ForEach-Object { ` +
+		`if (-not $seen.ContainsKey($_.Thumbprint)) { $seen[$_.Thumbprint] = $true; ` +
+		`$b64 = [Convert]::ToBase64String($_.RawData, 'InsertLineBreaks'); ` +
+		`[void]$out.AppendLine('-----BEGIN CERTIFICATE-----'); [void]$out.AppendLine($b64); [void]$out.AppendLine('-----END CERTIFICATE-----') } } }; ` +
+		`[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::Write($out.ToString())`
+	out, err := runHiddenCmd("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
+	if err != nil || len(bytes.TrimSpace(out)) == 0 {
+		return nil
+	}
+	return bytes.TrimPrefix(out, []byte{0xEF, 0xBB, 0xBF})
 }
 
 func randomSerial() (*big.Int, error) {
