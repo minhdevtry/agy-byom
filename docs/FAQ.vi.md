@@ -50,6 +50,26 @@ agy-byom chỉ liệt kê những gì ChatGPT báo là tài khoản của bạn 
 
 Đang theo dõi ở [#52](https://github.com/minhdevtry/agy-byom/issues/52). Cuộc hội thoại sau khi fork gửi request thẳng tới Google mà không đi qua gateway, nên agy-byom không hề thấy; có vẻ đây là logic fork của chính `agy`. Cách tạm: chọn lại model BYOM trong cuộc hội thoại đã fork.
 
+## Làm sao để thêm gateway dùng API key khi đã đăng nhập ChatGPT?
+
+Chọn ID provider chưa dùng. Nếu dùng lại ID, lệnh sẽ cập nhật provider hiện có. Đặt biến môi trường `TEAM_GATEWAY_KEY` bằng key do gateway cấp, rồi thay URL và ID model trong ví dụ bên dưới. Giữ riêng phiên đăng nhập ChatGPT. Không sao chép token OAuth hay header của provider khác vào cấu hình này.
+
+```bash
+agy-byom add-provider --id team-gateway --base-url https://gateway.example/team/v1 \
+  --api openai-compatible --auth bearer --api-key-env TEAM_GATEWAY_KEY \
+  --model example-model
+```
+
+Chọn cặp tham số phù hợp với giao thức của gateway. Với URL cơ sở trên, nút **Test** trong BYOM Studio gửi yêu cầu POST đến đường dẫn tương ứng.
+
+| `--api` | `--auth` | Đường dẫn |
+| --- | --- | --- |
+| `openai-compatible` | `bearer` | `/team/v1/chat/completions` |
+| `openai-responses` | `bearer` | `/team/v1/responses` |
+| `anthropic-messages` | `apiKey` | `/team/v1/messages` |
+
+Nếu gặp lỗi 404, hãy kiểm tra đường dẫn cơ sở và giao thức. Với lỗi 401, kiểm tra key của gateway và kiểu xác thực. `--api-key-env` giúp tránh để lộ key trên dòng lệnh, nhưng CLI vẫn [lưu key trên máy](../PRIVACY.md).
+
 ## Request bị lỗi
 
 ### HTTP 400 nhắc tới tool call, tool ID hoặc thought signature
