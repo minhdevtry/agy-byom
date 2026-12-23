@@ -50,6 +50,26 @@ agy-byom 只列出 ChatGPT 为你的账号报告的模型。运行 `agy-byom cha
 
 在 [#52](https://github.com/minhdevtry/agy-byom/issues/52) 中跟踪。fork 出来的对话会把请求直接发给 Google，完全不经过网关，所以 agy-byom 根本看不到这些请求；这看起来是 `agy` 自身的 fork 逻辑。临时解决办法：在 fork 出来的对话中重新选择 BYOM 模型。
 
+## 已登录 ChatGPT，如何另外添加使用 API 密钥的网关？
+
+请使用新的服务商 ID。复用已有 ID 会更新原来的配置。把网关签发的密钥放入环境变量 `TEAM_GATEWAY_KEY`，将示例中的网址和模型 ID 换成实际值。保留原有的 ChatGPT 登录配置，不要把 OAuth 令牌或其他服务商的请求头复制到新配置中。
+
+```bash
+agy-byom add-provider --id team-gateway --base-url https://gateway.example/team/v1 \
+  --api openai-compatible --auth bearer --api-key-env TEAM_GATEWAY_KEY \
+  --model example-model
+```
+
+根据网关支持的协议选择对应的参数。使用上面的基础网址时，在 BYOM Studio 中点击 **Test** 会向下表中的路径发送 POST 请求。
+
+| `--api` | `--auth` | 请求路径 |
+| --- | --- | --- |
+| `openai-compatible` | `bearer` | `/team/v1/chat/completions` |
+| `openai-responses` | `bearer` | `/team/v1/responses` |
+| `anthropic-messages` | `apiKey` | `/team/v1/messages` |
+
+遇到 404 时先检查基础路径和协议。遇到 401 时检查网关密钥和认证方式。`--api-key-env` 可以避免密钥出现在命令行中，CLI 仍会将密钥[保存在本机](../PRIVACY.md)。
+
 ## 请求失败
 
 ### HTTP 400，提到 tool call、tool ID 或 thought signature

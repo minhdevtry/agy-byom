@@ -50,6 +50,26 @@ agy-byom lists only what ChatGPT reports for your account. Run `agy-byom chatgpt
 
 Tracked in [#52](https://github.com/minhdevtry/agy-byom/issues/52). The forked conversation sends its requests straight to Google without touching the gateway, so agy-byom never sees them; this looks like `agy`'s own fork logic. Workaround: re-select the BYOM model in the forked conversation.
 
+## How do I add an API-key gateway alongside ChatGPT?
+
+Choose an unused provider ID. Reusing an ID updates that provider. Set `TEAM_GATEWAY_KEY` to a key issued by the gateway, then replace the example URL and model ID below. Keep ChatGPT sign-in separate. Never copy OAuth tokens or another provider's headers into this entry.
+
+```bash
+agy-byom add-provider --id team-gateway --base-url https://gateway.example/team/v1 \
+  --api openai-compatible --auth bearer --api-key-env TEAM_GATEWAY_KEY \
+  --model example-model
+```
+
+Choose the pair that matches the gateway's protocol. With the base URL above, **Test** in BYOM Studio sends a POST to the path shown.
+
+| `--api` | `--auth` | Request path |
+| --- | --- | --- |
+| `openai-compatible` | `bearer` | `/team/v1/chat/completions` |
+| `openai-responses` | `bearer` | `/team/v1/responses` |
+| `anthropic-messages` | `apiKey` | `/team/v1/messages` |
+
+A 404 usually calls for checking the base path and protocol. For a 401, check the gateway key and authentication type. `--api-key-env` keeps the key out of the command line, but the CLI still [saves it locally](../PRIVACY.md).
+
 ## Requests fail
 
 ### HTTP 400 mentioning tool calls, tool IDs or thought signatures
