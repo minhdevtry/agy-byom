@@ -1193,6 +1193,7 @@ func pickDisplayThinkingLevels(m config.ModelConfig) []thinkingLevelSpec {
 		return nil
 	}
 	want := []thinkingLevelSpec{
+		{suffix: "off", display: "Off", levelNum: 0},
 		{suffix: "low", display: "Low", levelNum: 1},
 		{suffix: "medium", display: "Medium", levelNum: 2},
 		{suffix: "high", display: "High", levelNum: 3},
