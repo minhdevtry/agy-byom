@@ -70,6 +70,8 @@ func main() {
 		err = cmdTestTools(args)
 	case "chatgpt":
 		err = cmdChatGPT(args)
+	case "workbuddy":
+		err = cmdWorkBuddy(args)
 	case "sync-antigravity":
 		err = cmdSyncAntigravity(args)
 	case "status":
@@ -135,6 +137,7 @@ Usage:
   agy-byom detect-local [--add] [--sync] [--json]    Detect local Ollama / LM Studio / vLLM / llama.cpp runtimes
   agy-byom test-tools --provider <id> [--model id]   Verify tool-calling compatibility for a provider model
   agy-byom chatgpt <login|import-codex|status|models|pool|enable|disable|reset-cooldown|use|logout>  Manage ChatGPT accounts, pool & models
+  agy-byom workbuddy <login|status|models|logout>  Manage unofficial/experimental WorkBuddy sign-in & models
   agy-byom agy [--model <alias>] [agy args...]       Launch an isolated agy CLI session routed via agy-byom
   agy-byom env [--shell sh|fish|powershell] [--json] Print shell exports for plain agy (no GEMINI_API_KEY)
   agy-byom sync-antigravity [--remove] [--unlock-orchestrator] [--vscode]  Sync models; optionally enable BYOM Orchestrator mode / VS Code extension routing

@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>把你自己的模型带进 Google Antigravity。</strong><br />
-  在 <strong>Google Antigravity</strong> 的模型选择器、Orchestrator、Executor 和 <code>/swarm</code> 中使用你的 <strong>ChatGPT 订阅</strong>（Free、Plus、Pro）、<strong>Kiro</strong>、<strong>Anthropic</strong>、任意 <strong>OpenAI 或 Anthropic 兼容 API</strong>、<strong>Ollama</strong> 和 <strong>LM Studio</strong>，App、IDE 和 CLI 均可使用。
+  在 <strong>Google Antigravity</strong> 的模型选择器、Orchestrator、Executor 和 <code>/swarm</code> 中使用你的 <strong>ChatGPT 订阅</strong>（Free、Plus、Pro）、<strong>Kiro</strong>、非官方/实验性 <strong>WorkBuddy</strong>、<strong>Anthropic</strong>、任意 <strong>OpenAI 或 Anthropic 兼容 API</strong>、<strong>Ollama</strong> 和 <strong>LM Studio</strong>，App、IDE 和 CLI 均可使用。
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ irm https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.ps1 | iex
 
 ## 功能简介
 
-**agy-byom 是一款独立的 Antigravity 插件，通过本地网关为 App、IDE 和 CLI 接入模型。** 可接入本地模型或自己的 ChatGPT、Kiro、Anthropic 账号和兼容 OpenAI 的服务。网关调整端点设置和模型列表，不修改 Google 二进制文件。默认监听 `127.0.0.1:24180`，并将请求转发至所选服务。
+**agy-byom 是一款独立的 Antigravity 插件，通过本地网关为 App、IDE 和 CLI 接入模型。** 可接入本地模型或自己的 ChatGPT、Kiro、非官方/实验性 WorkBuddy、Anthropic 账号和兼容 OpenAI 的服务。网关调整端点设置和模型列表，不修改 Google 二进制文件。默认监听 `127.0.0.1:24180`，并将请求转发至所选服务。
 
 <p align="center">
   <img src="docs/images/byom-studio-models-hero.jpg" alt="左侧为带品牌图标和 MiniMax M3.1 Flash 思考强度选项的 Antigravity 模型选择器，右侧为带 ChatGPT Fast 开关的 BYOM Studio Models 标签页" width="840" />
@@ -83,7 +83,7 @@ irm https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.ps1 | iex
 | **安装** | 校验下载并在更新时保留配置。诊断报告不会自动提交。 |
 | **Antigravity 更新后依然可用** | 不修补 `Antigravity.app`、`app.asar` 或 `language_server`：只用一个 shell hook 和一个官方 sidecar 插件，代码签名和自动更新都照常工作。 |
 | **原生请求** | 网关可将原生请求连同客户端身份验证标头转发给 Google。 |
-| **多家服务商，真实协议** | Anthropic Messages（支持 prompt-cache 断点）、OpenAI Chat Completions 和 Responses、多账号 ChatGPT 池、Kiro、Gemini，以及 Ollama 等本地运行时。 |
+| **多家服务商，真实协议** | Anthropic Messages（支持 prompt-cache 断点）、OpenAI Chat Completions 和 Responses、多账号 ChatGPT 池、Kiro、非官方/实验性 WorkBuddy、Gemini，以及 Ollama 等本地运行时。 |
 | **解锁 Orchestrator 和 `/swarm`，免费档也可以** | 添加一个由你自己的模型驱动的 Orchestrator，让 Orchestrator 和 `/swarm` 工作流无需消耗 Google 模型配额。[如何开启](#解锁-orchestrator-和-swarm) |
 | **告诉你哪里出了问题** | `verify` 会检查为模型选择器提供数据的整条链路，App 和 CLI 都覆盖；之后交给 `fix` 和 `report` 处理。 |
 | **由不断壮大的社区共同打造** | 见下方的[贡献者](#贡献者)。 |
@@ -134,7 +134,7 @@ Read https://github.com/minhdevtry/agy-byom and install it on this machine, then
 1. **检查前置条件。** Antigravity 已安装，并且至少打开并登录过一次 *（不确定时询问）*。具备 Node.js 18+（`node --version`）、`curl`（Linux/macOS）或 PowerShell（Windows）之一。`127.0.0.1` 上的 `24180` 端口空闲。
 2. **安装**：使用[一条命令安装](#一条命令安装)中对应系统的命令。
 3. **检查。** `agy-byom doctor` 应显示网关正在运行且 `inSync=true`。如果出现 `agy-byom: command not found`，把 `~/.local/bin` 加入 `PATH`（Linux/macOS，[macOS 详情](docs/TROUBLESHOOTING_MACOS.md)），或用完整路径调用该二进制。
-4. **添加模型** *（询问来源：API key、ChatGPT 订阅、Kiro 还是本地运行时）*，使用下方第 2 步中的命令。key 放在环境变量里，通过 `--api-key-env` 传入，绝不直接输入到 shell 历史中。
+4. **添加模型** *（询问来源：API key、ChatGPT 订阅、Kiro、非官方/实验性 WorkBuddy，还是本地运行时）*，使用下方第 2 步中的命令。key 放在环境变量里，通过 `--api-key-env` 传入，绝不直接输入到 shell 历史中。
 5. **重新加载 Antigravity** *（询问）*：完全退出后重新打开，因为它只在启动时读取 shell hook。
 6. **验证。** 运行 `agy-byom verify`。失败时运行 `agy-byom fix`；仍然失败的话，`agy-byom report` 会生成一份脱敏报告。未经用户批准不要发送报告，见 [LLM_GUIDE.md](LLM_GUIDE.md)。
 
@@ -249,6 +249,7 @@ agy-byom detect-local --add --sync
 - **支持各种服务商协议：** Anthropic Messages、OpenAI Chat Completions 和 OpenAI Responses，支持 prompt-cache 断点和 thinking。
 - **多账号 ChatGPT 池**（Free、Plus、Pro）：轮换、自动 429 冷却、每个账号的实时配额条。
 - **Kiro 订阅：** 浏览器登录或复用已有会话，实时显示额度用量。
+- **WorkBuddy 订阅（非官方/实验性）：** 浏览器轮询登录，并显示个人账号实时积分及各笔额度明细。令牌仅保存在本机；不会读取桌面版 WorkBuddy 凭据。
 - **Orchestrator + Executor + `/swarm`：** 把你的模型与原生模型混用；服务端 replay cache 可避免跨模型的 `INVALID_THOUGHT_SIGNATURE` 错误。
 - **可选的 subagent 路由**，覆盖 9 种 subagent 模式，并支持 `max` / `ultra` 思考强度。
 - **本地 LLM：** 自动发现 Ollama、LM Studio、vLLM 和 llama.cpp；真实的 tool-call 测试；只读的 MCP 遥测。
@@ -335,6 +336,7 @@ agy-byom detect-local --add --sync
 3. **连接你的模型**，在 **Connect** 标签页中：
    - **ChatGPT（Free、Plus、Pro）：** **+ Add account**（添加账号，或 **Import `~/.codex`**）→ **Fetch & add models**（获取并添加模型）。添加多个账号即可**自动轮换**；**Usage** 会显示每个账号的实时配额。
    - **Kiro：** **+ Sign in to Kiro**（Google、GitHub、AWS Builder ID 或 IAM Identity Center），复用 `kiro-cli` / Kiro IDE 的登录，或粘贴一个 `ksk_…` key，然后点 **Fetch models**。卡片会显示套餐和**实时额度用量**。
+   - **WorkBuddy（非官方/实验性）：** **+ Sign in to WorkBuddy**，然后 **Fetch & add models**。令牌仅保存在本机；不会读取桌面版 WorkBuddy 凭据。
    - **任意 API 服务商：** 选择一个预设（Anthropic、OpenAI、OpenRouter、DeepSeek、Gemini、Groq 以及[更多](#通过-cli-使用)），填入 API key（自定义端点还需填 Base URL），然后点 **Fetch models** 和 **Test** / **Test tools**。
    - **本地运行时：** **Detect local** 会找到本机上运行的 **Ollama、LM Studio、vLLM 和 llama.cpp**。
 4. **Save & Apply（保存并应用），然后重新加载 Antigravity。** 完全退出后重新打开，模型选择器才会加载新模型；只重新加载窗口是不够的。
@@ -349,6 +351,7 @@ agy-byom add-provider --preset openrouter --api-key-env OPENROUTER_API_KEY \
   --model anthropic/claude-sonnet-4.5 --sync --json  # 密钥通过环境变量传入，不进 shell 历史
 agy-byom test-tools --provider openrouter --model anthropic/claude-sonnet-4.5 --json
 agy-byom chatgpt login && agy-byom chatgpt models --add --sync
+agy-byom workbuddy login && agy-byom workbuddy models --add --sync
 agy-byom doctor --json                               # 健康状况、同步状态、实时探测
 agy-byom update --check --json                       # 检查 GitHub Releases，但不安装
 agy-byom update --yes --json                         # 经 SHA-256 校验的自更新 + 插件刷新 + 重启
@@ -356,7 +359,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-运行 `agy-byom presets --json` 查看完整列表，包括 Anthropic、OpenAI、OpenRouter、AI/ML API、UnderSky、DeepSeek、Groq、Together、Fireworks、Gemini、Qwen/DashScope、Z.ai、Kimi、Kiro、Ollama、LM Studio、vLLM、llama.cpp、ChatGPT、NVIDIA、Mistral/Codestral、Cerebras、SambaNova、SiliconFlow、Novita、Hugging Face、xAI、MiniMax、OpenCode 和 Workers AI。预设没有默认模型时请提供 `--model`；Workers AI 还需提供 `--account-id`。
+运行 `agy-byom presets --json` 查看完整列表，包括 Anthropic、OpenAI、OpenRouter、AI/ML API、UnderSky、DeepSeek、Groq、Together、Fireworks、Gemini、Qwen/DashScope、Z.ai、Kimi、Kiro、WorkBuddy（非官方/实验性）、Ollama、LM Studio、vLLM、llama.cpp、ChatGPT、NVIDIA、Mistral/Codestral、Cerebras、SambaNova、SiliconFlow、Novita、Hugging Face、xAI、MiniMax、OpenCode 和 Workers AI。预设没有默认模型时请提供 `--model`；Workers AI 还需提供 `--account-id`。WorkBuddy 令牌仅保存在本机；不会读取桌面版 WorkBuddy 凭据。
 
 ## 出站代理（可选）
 

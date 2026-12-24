@@ -86,6 +86,24 @@ app.api('/api/kiro/signout', (data) => proxyGateway('/api/v1/kiro/signout', {
   method: 'POST',
   body: JSON.stringify(data || {}),
 }), 'POST');
+app.api('/api/workbuddy/signin', (data) => proxyGateway('/api/v1/workbuddy/signin', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 30000), 'POST');
+app.api('/api/workbuddy/status', () => proxyGateway('/api/v1/workbuddy/status'), 'GET');
+app.api('/api/workbuddy/cancel', (data) => proxyGateway('/api/v1/workbuddy/cancel', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/workbuddy/signout', (data) => proxyGateway('/api/v1/workbuddy/signout', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/workbuddy/usage', () => proxyGateway('/api/v1/workbuddy/usage', {}, 40000), 'GET');
+app.api('/api/workbuddy/usage', (data) => proxyGateway('/api/v1/workbuddy/usage', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 40000), 'POST');
 app.api('/api/chatgpt/accounts', () => proxyGateway('/api/v1/chatgpt/accounts'), 'GET');
 app.api('/api/chatgpt/signin', (data) => proxyGateway('/api/v1/chatgpt/signin', {
   method: 'POST',
