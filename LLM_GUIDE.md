@@ -13,7 +13,7 @@
 > 2. **Zero sensitive/personal data.** API keys, OAuth access/refresh tokens, cookies, passwords, SSH keys, unrelated files or chats, personal email addresses, and private hostnames are always out of scope. Collect only the tool's own redacted diagnostics (`agy-byom doctor --json` masks every API key and token).
 > 3. **Full review before sending.** Always show the complete redacted draft — recipient, subject, and body — and get explicit user approval or edits before executing `gh` or composing an email.
 
-`agy-byom` is a local loopback gateway (`127.0.0.1:24180`) and Antigravity sidecar plugin that brings custom API keys, local LLMs, and ChatGPT/Kiro subscription accounts into Google Antigravity App 2.0, IDE, and CLI. Overview: [README.md](README.md). Internals: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`agy-byom` is a local loopback gateway (`127.0.0.1:24180`) and Antigravity sidecar plugin that brings custom API keys, local LLMs, and ChatGPT/Kiro subscription accounts into Google Antigravity App 2.0, IDE, and CLI. Unofficial/experimental WorkBuddy subscription support is also available; tokens stay local and desktop WorkBuddy credentials are never read. Overview: [README.md](README.md). Internals: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Diagnostics reference
 
@@ -34,9 +34,10 @@
 | `agy-byom settings --hide <provider>/<model> --fallback-on-statuses 402 --sync --json` | Hide quota-pool models from the picker, extend fallback statuses, or set `--proxy-url` |
 | `agy-byom test-tools --provider <id> --model <id> --json` | Verify tool-calling compatibility |
 | `agy-byom chatgpt status --json` | ChatGPT Subscription pool health and quotas |
+| `agy-byom workbuddy status --json` | Unofficial/experimental WorkBuddy sign-in status and personal-account credits (tokens stay local) |
 | `agy-byom sync-antigravity` | Re-apply integration across App 2.0, IDE, and CLI |
 
-Supported `--preset` values: `anthropic`, `openai`, `openai-responses`, `openrouter`, `aimlapi`, `undersky`, `deepseek`, `groq`, `together`, `fireworks`, `gemini`, `qwen`, `zai`, `kimi`, `kiro`, `ollama`, `lmstudio`, `chatgpt`.
+Supported `--preset` values: `anthropic`, `openai`, `openai-responses`, `openrouter`, `aimlapi`, `undersky`, `deepseek`, `groq`, `together`, `fireworks`, `gemini`, `qwen`, `zai`, `kimi`, `kiro`, `workbuddy`, `ollama`, `lmstudio`, `chatgpt`. WorkBuddy is unofficial/experimental.
 
 ## Bug-report playbook (5 steps, strictly opt-in)
 

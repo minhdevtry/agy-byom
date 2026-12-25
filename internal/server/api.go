@@ -575,6 +575,14 @@ func resolveActionProvider(cfg config.Config, req providerActionReq) (config.Pro
 	if api == "kiro" && baseURL == "" {
 		baseURL = "https://kiro.dev"
 	}
+	if api == "workbuddy" {
+		if authType == "" || authType == "apiKey" || authType == "bearer" {
+			authType = "none"
+		}
+		if baseURL == "" {
+			baseURL = "https://www.workbuddy.ai"
+		}
+	}
 	hdrs := make(map[string]string, len(req.CustomHeaders))
 	for hk, hv := range req.CustomHeaders {
 		if strings.TrimSpace(hk) != "" {
@@ -659,6 +667,34 @@ func (s *Server) handleDiscoverModels(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 	defer cancel()
+
+	if prov.API == "workbuddy" {
+		models, source, merr := auth.DiscoverWorkBuddyModels(ctx)
+		if merr != nil && source != "cache" {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": merr.Error()})
+			return
+		}
+		out := make([]map[string]any, 0, len(models))
+		for _, m := range models {
+			entry := map[string]any{
+				"id": m.ID, "name": m.Name, "inputs": m.Inputs, "reasoning": m.Reasoning,
+				"contextWindow": m.ContextWindow, "maxTokens": m.MaxTokens,
+			}
+			if len(m.Efforts) > 0 {
+				entry["reasoningEfforts"] = m.Efforts
+			}
+			if m.DefaultEffort != "" {
+				entry["defaultEffort"] = m.DefaultEffort
+			}
+			out = append(out, entry)
+		}
+		resp := map[string]any{"ok": true, "endpoint": "WorkBuddy", "models": out, "catalogSource": source}
+		if merr != nil {
+			resp["warning"] = merr.Error()
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
 
 	if prov.API == "kiro" {
 		a, aerr := auth.KiroAuthFor(ctx, prov.APIKey.Expose(), false)
@@ -1314,6 +1350,34 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 
+	if prov.API == "workbuddy" {
+		gReq := &protocol.GeminiRequest{Contents: []protocol.GeminiContent{{
+			Role:  "user",
+			Parts: []protocol.GeminiPart{{Text: "Reply with exactly: OK"}},
+		}}}
+		model := config.ModelConfig{ID: modelID, SupportsTools: true, MaxTokens: 512, DefaultMaxOut: 64}
+		for _, m := range prov.Models {
+			if strings.EqualFold(m.ID, modelID) {
+				model = m
+				break
+			}
+		}
+		gResp, statusCode, latencyMs, usage, perr := s.workbuddyProbe(ctx, model, gReq)
+		if perr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": perr.Error()})
+			return
+		}
+		var responseID string
+		if gResp != nil {
+			responseID = gResp.ResponseID
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs,
+			"responseId": responseID, "inputTokens": usage.InputTokens, "outputTokens": usage.OutputTokens,
+		})
+		return
+	}
+
 	if prov.API == "kiro" {
 		gReq := &protocol.GeminiRequest{Contents: []protocol.GeminiContent{{
 			Role:  "user",
@@ -1570,6 +1634,36 @@ func (s *Server) handleTestTools(w http.ResponseWriter, r *http.Request) {
 			DefaultMaxOut: 1024,
 		},
 		Stream: false,
+	}
+
+	if prov.API == "workbuddy" {
+		model := tOpts.Model
+		gResp, statusCode, latencyMs, _, perr := s.workbuddyProbe(ctx, model, gReq)
+		toolCalled, toolName := false, ""
+		if gResp != nil {
+			for _, c := range gResp.Candidates {
+				if c.Content == nil {
+					continue
+				}
+				for _, p := range c.Content.Parts {
+					if p.FunctionCall != nil {
+						toolCalled, toolName = true, p.FunctionCall.Name
+						break
+					}
+				}
+			}
+		}
+		errMsg := ""
+		if perr != nil {
+			errMsg = perr.Error()
+		} else if !toolCalled {
+			errMsg = "upstream accepted request but did not emit a tool call"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": toolCalled, "toolCalled": toolCalled, "toolName": toolName,
+			"providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": errMsg,
+		})
+		return
 	}
 
 	if prov.API == "kiro" {

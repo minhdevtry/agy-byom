@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Bring your own model to Google Antigravity.</strong><br />
-  Use your <strong>ChatGPT subscription</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>Anthropic</strong>, any <strong>OpenAI- or Anthropic-compatible API</strong>, <strong>Ollama</strong> and <strong>LM Studio</strong> in <strong>Google Antigravity</strong>'s model picker, Orchestrator, Executor and <code>/swarm</code>, on the App, IDE and CLI.
+  Use your <strong>ChatGPT subscription</strong> (Free, Plus, Pro), <strong>Kiro</strong>, unofficial/experimental <strong>WorkBuddy</strong>, <strong>Anthropic</strong>, any <strong>OpenAI- or Anthropic-compatible API</strong>, <strong>Ollama</strong> and <strong>LM Studio</strong> in <strong>Google Antigravity</strong>'s model picker, Orchestrator, Executor and <code>/swarm</code>, on the App, IDE and CLI.
 </p>
 
 <p align="center">
@@ -78,7 +78,7 @@ Downloads the release for your OS, **verifies its SHA-256**, sets up the backgro
 
 ## What it does
 
-**agy-byom is an independent Antigravity plugin backed by a local gateway for the App, IDE and CLI.** Connect local models or your own provider accounts, including ChatGPT, Kiro, Anthropic and OpenAI-compatible endpoints. The gateway changes endpoint settings and model listings without patching Google binaries. It listens on `127.0.0.1:24180` by default and forwards requests to the selected services.
+**agy-byom is an independent Antigravity plugin backed by a local gateway for the App, IDE and CLI.** Connect local models or your own provider accounts, including ChatGPT, Kiro, unofficial/experimental WorkBuddy, Anthropic and OpenAI-compatible endpoints. The gateway changes endpoint settings and model listings without patching Google binaries. It listens on `127.0.0.1:24180` by default and forwards requests to the selected services.
 
 <p align="center">
   <img src="docs/images/byom-studio-models-hero.jpg" alt="Antigravity model picker with brand icons and MiniMax M3.1 Flash thinking efforts on the left, alongside BYOM Studio Models tab with the ChatGPT Fast switch on the right" width="840" />
@@ -93,7 +93,7 @@ Downloads the release for your OS, **verifies its SHA-256**, sets up the backgro
 | **Installer** | Verifies checksums and preserves configuration on update. Diagnostic reports are not submitted automatically. |
 | **Survives Antigravity updates** | No patching of `Antigravity.app`, `app.asar` or `language_server`: a shell hook and an official sidecar plugin, so code signatures and auto-updaters keep working. |
 | **Native requests** | The gateway can forward native requests to Google with the client’s authentication headers. |
-| **Many providers, real protocols** | Anthropic Messages (prompt-cache breakpoints), OpenAI Chat Completions and Responses, a multi-account ChatGPT pool, Kiro, Gemini and local runtimes such as Ollama. |
+| **Many providers, real protocols** | Anthropic Messages (prompt-cache breakpoints), OpenAI Chat Completions and Responses, a multi-account ChatGPT pool, Kiro, unofficial/experimental WorkBuddy, Gemini and local runtimes such as Ollama. |
 | **Unlock Orchestrator and `/swarm`, even on free tiers** | Adds an Orchestrator backed by your own models, so Orchestrator and `/swarm` workflows run without Google model quota. [How to enable](#unlock-orchestrator-and-swarm) |
 | **Tells you what is wrong** | `verify` checks the whole chain that fills the model picker, for the App and the CLI; `fix` and `report` take it from there. |
 | **Built by a growing community** | See the [contributors](#contributors) below. |
@@ -144,7 +144,7 @@ Read https://github.com/minhdevtry/agy-byom and install it on this machine, then
 1. **Check prerequisites.** Antigravity is installed and was opened and signed in once *(ask if unsure)*. Either Node.js 18+ (`node --version`), `curl` (Linux/macOS), or `curl.exe` (Windows). Port `24180` on `127.0.0.1` is free.
 2. **Install** with the command for the OS from [Install in one command](#install-in-one-command).
 3. **Check it.** `agy-byom doctor` should show a running gateway and `inSync=true`. If `agy-byom: command not found`, add `~/.local/bin` to `PATH` (Linux/macOS, [macOS details](docs/TROUBLESHOOTING_MACOS.md)) or call the binary by its full path.
-4. **Add a model** *(ask which source: API key, ChatGPT subscription, Kiro or a local runtime)* with the commands in step 2 below. Keys go in an environment variable and are passed with `--api-key-env`, never typed into shell history.
+4. **Add a model** *(ask which source: API key, ChatGPT subscription, Kiro, unofficial/experimental WorkBuddy, or a local runtime)* with the commands in step 2 below. Keys go in an environment variable and are passed with `--api-key-env`, never typed into shell history.
 5. **Reload Antigravity** *(ask)*: quit it completely and reopen it, because it reads the shell hook only at startup.
 6. **Verify.** `agy-byom verify`. If it fails, run `agy-byom fix`; if it still fails, `agy-byom report` prepares a redacted report. Do not share the report without the user's approval, see [LLM_GUIDE.md](LLM_GUIDE.md).
 
@@ -296,6 +296,7 @@ The gateway does not need to extract credentials from Google account storage. Na
 - **Any provider protocol:** Anthropic Messages, OpenAI Chat Completions and OpenAI Responses, with prompt-cache breakpoints and thinking support.
 - **Multi-account ChatGPT pool** (Free, Plus, Pro): rotation, automatic 429 cooldown, live per-account quota bars.
 - **Kiro subscription:** browser sign-in or session reuse, live credit usage.
+- **WorkBuddy subscription (unofficial/experimental):** browser-poll sign-in and live personal-account credits, including separate grant details. Tokens stay on this machine; desktop WorkBuddy credentials are never read.
 - **Orchestrator + Executor + `/swarm`:** mix your models with native ones; a server-side replay cache avoids cross-model `INVALID_THOUGHT_SIGNATURE` errors.
 - **Opt-in subagent routing** for 9 subagent modes, and `max` / `ultra` thinking efforts.
 - **Local LLMs:** auto-detect Ollama, LM Studio, vLLM and llama.cpp; real tool-call tests; read-only MCP telemetry.
@@ -382,6 +383,7 @@ Install and update use the same command: see [Install in one command](#install-i
 3. **Connect your models** in the **Connect** tab:
    - **ChatGPT (Free, Plus, Pro):** **+ Add account** (or **Import `~/.codex`**) → **Fetch & add models**. Add several accounts for **automatic rotation**; **Usage** shows each account's live quota.
    - **Kiro:** **+ Sign in to Kiro** (Google, GitHub, AWS Builder ID or IAM Identity Center), reuse a `kiro-cli` / Kiro IDE sign-in, or paste a `ksk_…` key, then **Fetch models**. The card shows the plan and **live credit use**.
+   - **WorkBuddy (unofficial/experimental):** **+ Sign in to WorkBuddy**, then **Fetch & add models**. Tokens stay on this machine; desktop WorkBuddy credentials are never read.
    - **Any API provider:** pick a preset (Anthropic, OpenAI, OpenRouter, DeepSeek, Gemini, Groq and [many more](#from-the-cli)), enter the API key (and the Base URL for a custom endpoint), then **Fetch models** and **Test** / **Test tools**.
    - **Local runtimes:** **Detect local** finds **Ollama, LM Studio, vLLM and llama.cpp** running on this machine.
 4. **Save & Apply, then reload Antigravity.** Quit it completely and reopen it so the model picker loads your new models; reloading only the window is not enough.
@@ -396,6 +398,7 @@ agy-byom add-provider --preset openrouter --api-key-env OPENROUTER_API_KEY \
   --model anthropic/claude-sonnet-4.5 --sync --json  # secrets via env, not shell history
 agy-byom test-tools --provider openrouter --model anthropic/claude-sonnet-4.5 --json
 agy-byom chatgpt login && agy-byom chatgpt models --add --sync
+agy-byom workbuddy login && agy-byom workbuddy models --add --sync
 agy-byom doctor --json                               # health, sync state, live probes
 agy-byom update --check --json                       # check GitHub Releases without installing
 agy-byom update --yes --json                         # SHA-256 verified self-update + plugin refresh + restart
@@ -403,7 +406,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-Run `agy-byom presets --json` for the full list. It includes Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode and Workers AI. Supply `--model` when a preset has no default, and `--account-id` for Workers AI.
+Run `agy-byom presets --json` for the full list. It includes Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, WorkBuddy (unofficial/experimental), Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode and Workers AI. Supply `--model` when a preset has no default, and `--account-id` for Workers AI. WorkBuddy tokens stay local; desktop WorkBuddy credentials are never read.
 
 ## Optional outbound proxy
 

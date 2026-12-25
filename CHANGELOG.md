@@ -6,6 +6,10 @@ All notable changes to **agy-byom** are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- **Unofficial/experimental WorkBuddy subscription provider.** Browser-poll sign-in, local `0600` session vault, live `/v3/config` catalog projection, and a custom chat executor (`api: workbuddy`, gzip, origin-locked `/v2/chat/completions`). Tokens stay on this machine; desktop WorkBuddy credentials are never read. Studio Connect card, CLI `agy-byom workbuddy login|status|models|logout`, and preset `workbuddy`.
+- **WorkBuddy personal-account credits.** Studio Connect and Usage show remaining/total/used credits plus separate grant details and expiry from the read-only summary and paid/free package routes. `agy-byom workbuddy status` prints the same snapshot. Enterprise accounts are refused; missing numbers stay unknown.
+
 ## [1.5.13] - 2026-12-21
 
 ### Added

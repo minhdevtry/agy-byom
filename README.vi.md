@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Mang model của riêng bạn vào Google Antigravity.</strong><br />
-  Dùng <strong>tài khoản ChatGPT</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>Anthropic</strong>, mọi <strong>API tương thích OpenAI hay Anthropic</strong>, <strong>Ollama</strong> và <strong>LM Studio</strong> ngay trong danh sách model, Orchestrator, Executor và <code>/swarm</code> của <strong>Google Antigravity</strong>, trên App, IDE và CLI.
+  Dùng <strong>tài khoản ChatGPT</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>WorkBuddy</strong> (không chính thức/thử nghiệm), <strong>Anthropic</strong>, mọi <strong>API tương thích OpenAI hay Anthropic</strong>, <strong>Ollama</strong> và <strong>LM Studio</strong> ngay trong danh sách model, Orchestrator, Executor và <code>/swarm</code> của <strong>Google Antigravity</strong>, trên App, IDE và CLI.
 </p>
 
 <p align="center">
@@ -78,7 +78,7 @@ Tải bản phát hành cho đúng hệ điều hành, **kiểm SHA-256**, cài 
 
 ## Tổng quan
 
-**agy-byom là plugin độc lập cho Antigravity, sử dụng gateway cục bộ để kết nối App, IDE và CLI với các model của bạn.** Bạn có thể dùng model cục bộ hoặc tài khoản riêng như ChatGPT, Kiro, Anthropic và các endpoint tương thích OpenAI. Gateway thay đổi cấu hình endpoint và danh sách model, không sửa binary của Google. Mặc định gateway lắng nghe tại `127.0.0.1:24180` và chuyển request tới dịch vụ được chọn.
+**agy-byom là plugin độc lập cho Antigravity, sử dụng gateway cục bộ để kết nối App, IDE và CLI với các model của bạn.** Bạn có thể dùng model cục bộ hoặc tài khoản riêng như ChatGPT, Kiro, WorkBuddy (không chính thức/thử nghiệm), Anthropic và các endpoint tương thích OpenAI. Gateway thay đổi cấu hình endpoint và danh sách model, không sửa binary của Google. Mặc định gateway lắng nghe tại `127.0.0.1:24180` và chuyển request tới dịch vụ được chọn.
 
 <p align="center">
   <img src="docs/images/byom-studio-models-hero.jpg" alt="Danh sách model Antigravity có icon thương hiệu và các mức thinking của MiniMax M3.1 Flash bên trái; tab Models của BYOM Studio kèm công tắc Fast cho ChatGPT bên phải" width="840" />
@@ -93,7 +93,7 @@ Tải bản phát hành cho đúng hệ điều hành, **kiểm SHA-256**, cài 
 | **Cài đặt** | Kiểm tra checksum và giữ cấu hình khi cập nhật. Báo cáo chẩn đoán không tự gửi đi. |
 | **Sống sót qua các bản cập nhật Antigravity** | Không patch `Antigravity.app`, `app.asar` hay `language_server`: chỉ là shell hook và sidecar plugin chính thức, nên chữ ký code và trình tự cập nhật vẫn chạy bình thường. |
 | **Request gốc** | Gateway có thể chuyển request gốc tới Google kèm header xác thực của client. |
-| **Nhiều provider, giao thức thật** | Anthropic Messages (prompt-cache), OpenAI Chat Completions và Responses, nhóm nhiều tài khoản ChatGPT, Kiro, Gemini và runtime cục bộ như Ollama. |
+| **Nhiều provider, giao thức thật** | Anthropic Messages (prompt-cache), OpenAI Chat Completions và Responses, nhóm nhiều tài khoản ChatGPT, Kiro, WorkBuddy (không chính thức/thử nghiệm), Gemini và runtime cục bộ như Ollama. |
 | **Mở khóa Orchestrator và `/swarm`, kể cả tài khoản free** | Thêm một Orchestrator chạy bằng model của chính bạn, nên Orchestrator và `/swarm` chạy mà không tốn quota model của Google. [Cách bật](#mở-khóa-orchestrator-và-swarm) |
 | **Biết chỗ nào đang hỏng** | `verify` kiểm cả chuỗi điền danh sách model, cho App lẫn CLI; `fix` và `report` lo phần còn lại. |
 | **Cộng đồng đóng góp ngày càng đông** | Xem [những người đóng góp](#người-đóng-góp) bên dưới. |
@@ -144,7 +144,7 @@ Dán đoạn này cho AI agent của bạn (Claude Code, Codex, Cursor, ...):
 1. **Kiểm tra điều kiện.** Antigravity đã được cài, đã mở và đăng nhập ít nhất một lần *(hỏi nếu chưa chắc)*. Có Node.js 18+ (`node --version`), `curl` (Linux/macOS), hoặc `curl.exe` (Windows). Cổng `24180` trên `127.0.0.1` đang trống.
 2. **Cài đặt** bằng lệnh đúng với hệ điều hành ở mục [Cài đặt chỉ một lệnh](#cài-đặt-chỉ-một-lệnh).
 3. **Kiểm tra.** `agy-byom doctor` phải cho thấy gateway đang chạy và `inSync=true`. Nếu báo `agy-byom: command not found`, thêm `~/.local/bin` vào `PATH` (Linux/macOS, [chi tiết macOS](docs/TROUBLESHOOTING_MACOS.md)) hoặc gọi binary bằng đường dẫn đầy đủ.
-4. **Thêm model** *(hỏi nguồn nào: API key, ChatGPT, Kiro hay runtime cục bộ)* bằng các lệnh ở bước 2 bên dưới. Key để trong biến môi trường và truyền bằng `--api-key-env`, không gõ vào lịch sử shell.
+4. **Thêm model** *(hỏi nguồn nào: API key, ChatGPT, Kiro, WorkBuddy không chính thức/thử nghiệm, hay runtime cục bộ)* bằng các lệnh ở bước 2 bên dưới. Key để trong biến môi trường và truyền bằng `--api-key-env`, không gõ vào lịch sử shell.
 5. **Tải lại Antigravity** *(hỏi)*: thoát hẳn rồi mở lại, vì nó chỉ đọc shell hook lúc khởi động.
 6. **Kiểm tra lại.** `agy-byom verify`. Nếu lỗi, chạy `agy-byom fix`; vẫn lỗi thì `agy-byom report` soạn báo cáo đã che thông tin nhạy cảm. Không gửi báo cáo khi người dùng chưa duyệt, xem [LLM_GUIDE.md](LLM_GUIDE.md).
 
@@ -296,6 +296,7 @@ Gateway không cần lấy thông tin đăng nhập từ kho tài khoản Google
 - **Mọi giao thức provider:** Anthropic Messages, OpenAI Chat Completions và OpenAI Responses, có prompt-cache breakpoint và hỗ trợ thinking.
 - **Nhóm nhiều tài khoản ChatGPT** (Free, Plus, Pro): xoay vòng, tự cooldown khi gặp 429, thanh quota trực tiếp từng tài khoản.
 - **Kiro subscription:** đăng nhập qua trình duyệt hoặc dùng lại phiên có sẵn, xem credit trực tiếp.
+- **WorkBuddy subscription (không chính thức/thử nghiệm):** đăng nhập qua trình duyệt và xem credit tài khoản cá nhân, gồm chi tiết từng gói. Token chỉ lưu trên máy này; agy-byom không đọc thông tin đăng nhập desktop của WorkBuddy.
 - **Orchestrator + Executor + `/swarm`:** trộn model của bạn với model gốc; bộ nhớ replay phía server tránh lỗi `INVALID_THOUGHT_SIGNATURE` giữa các model.
 - **Định tuyến subagent tùy chọn** cho 9 chế độ subagent, và mức thinking `max` / `ultra`.
 - **LLM cục bộ:** tự dò Ollama, LM Studio, vLLM và llama.cpp; test tool-call thật; MCP telemetry chỉ đọc.
@@ -382,6 +383,7 @@ Cài đặt và cập nhật dùng chung một lệnh: xem [Cài đặt chỉ m�
 3. **Kết nối model** ở tab **Connect**:
    - **ChatGPT (Free, Plus, Pro):** **+ Add account** (hoặc **Import `~/.codex`**) → **Fetch & add models**. Thêm nhiều tài khoản để **tự xoay vòng**; **Usage** hiện quota trực tiếp của từng tài khoản.
    - **Kiro:** **+ Sign in to Kiro** (Google, GitHub, AWS Builder ID hoặc IAM Identity Center), dùng lại phiên `kiro-cli` / Kiro IDE, hoặc dán key `ksk_…`, rồi **Fetch models**. Thẻ hiện gói đăng ký và **credit đã dùng trực tiếp**.
+   - **WorkBuddy (không chính thức/thử nghiệm):** **+ Sign in to WorkBuddy**, rồi **Fetch & add models**. Token chỉ lưu trên máy này; agy-byom không đọc thông tin đăng nhập desktop của WorkBuddy.
    - **Mọi API provider:** chọn preset (Anthropic, OpenAI, OpenRouter, DeepSeek, Gemini, Groq và [nhiều nữa](#dùng-cli)), nhập API key (và Base URL nếu là endpoint riêng), rồi **Fetch models** và **Test** / **Test tools**.
    - **Runtime cục bộ:** **Detect local** tìm **Ollama, LM Studio, vLLM và llama.cpp** đang chạy trên máy.
 4. **Save & Apply, rồi tải lại Antigravity.** Thoát hẳn và mở lại để danh sách model nhận model mới; chỉ reload cửa sổ là chưa đủ.
@@ -396,6 +398,7 @@ agy-byom add-provider --preset openrouter --api-key-env OPENROUTER_API_KEY \
   --model anthropic/claude-sonnet-4.5 --sync --json  # bí mật qua env, không lưu lịch sử shell
 agy-byom test-tools --provider openrouter --model anthropic/claude-sonnet-4.5 --json
 agy-byom chatgpt login && agy-byom chatgpt models --add --sync
+agy-byom workbuddy login && agy-byom workbuddy models --add --sync
 agy-byom doctor --json                               # sức khỏe, trạng thái sync, probe trực tiếp
 agy-byom update --check --json                       # kiểm tra GitHub Releases không cần cài
 agy-byom update --yes --json                         # tự cập nhật có xác minh SHA-256 + làm mới plugin + khởi động lại
@@ -403,7 +406,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-Chạy `agy-byom presets --json` để xem đầy đủ các preset được hỗ trợ: Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode và Workers AI (dùng `--model` nếu preset chưa có model mặc định, và `--account-id` cho Workers AI).
+Chạy `agy-byom presets --json` để xem đầy đủ các preset được hỗ trợ: Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, WorkBuddy (không chính thức/thử nghiệm), Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode và Workers AI (dùng `--model` nếu preset chưa có model mặc định, và `--account-id` cho Workers AI). Token WorkBuddy chỉ lưu trên máy; agy-byom không đọc thông tin đăng nhập desktop của WorkBuddy.
 
 ## Proxy cho kết nối ra ngoài (tùy chọn)
 

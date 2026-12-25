@@ -98,6 +98,36 @@ func TestValidateModelAliasRejectsSlashAndDerivesSafeDefault(t *testing.T) {
 	}
 }
 
+func TestValidateNormalizesWorkBuddyAuth(t *testing.T) {
+	for _, authType := range []string{"", "apiKey", "bearer"} {
+		cfg := DefaultConfig()
+		cfg.Providers = []ProviderConfig{{
+			ID: "workbuddy", Enabled: true, API: "workbuddy", AuthType: authType, BaseURL: "",
+			Models: []ModelConfig{{ID: "default-model", Enabled: true}},
+		}}
+		if err := ValidateConfig(&cfg); err != nil {
+			t.Fatalf("workbuddy with auth %q rejected: %v", authType, err)
+		}
+		p := cfg.Providers[0]
+		if p.AuthType != "none" || p.BaseURL != "https://www.workbuddy.ai" {
+			t.Fatalf("workbuddy auth %q normalized to %q/%q", authType, p.AuthType, p.BaseURL)
+		}
+	}
+
+	cfg := DefaultConfig()
+	cfg.Providers = []ProviderConfig{{
+		ID: "workbuddy", Enabled: true, API: "workbuddy", AuthType: "none",
+		BaseURL: "https://evil.example",
+		Models:  []ModelConfig{{ID: "default-model", Enabled: true}},
+	}}
+	if err := ValidateConfig(&cfg); err == nil || !strings.Contains(err.Error(), "www.workbuddy.ai") {
+		t.Fatalf("expected WorkBuddy origin rejection, got %v", err)
+	}
+	if got := NormalizeAPIType("workbuddy-ai"); got != "workbuddy" {
+		t.Fatalf("NormalizeAPIType(workbuddy-ai) = %q", got)
+	}
+}
+
 func TestValidateNormalizesKiroAuth(t *testing.T) {
 	for _, authType := range []string{"", "apiKey", "bearer"} {
 		cfg := DefaultConfig()

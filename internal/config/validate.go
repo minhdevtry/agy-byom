@@ -15,6 +15,7 @@ var allowedAPITypes = map[string]bool{
 	"openai-compatible":  true,
 	"openai-responses":   true,
 	"kiro":               true, // Kiro subscription (CodeWhisperer) via kiro-cli/IDE sign-in or ksk_ key
+	"workbuddy":          true, // unofficial/experimental WorkBuddy subscription
 }
 
 var allowedAuthTypes = map[string]bool{
@@ -90,6 +91,21 @@ func validateConfig(cfg *Config, strictSubagentEfforts bool) error {
 			}
 			if strings.TrimSpace(p.BaseURL) == "" {
 				p.BaseURL = "https://kiro.dev"
+			}
+		}
+		if p.API == "workbuddy" {
+			// WorkBuddy authenticates with a local browser-poll session, not a
+			// user-entered API key. The origin is locked to the official host.
+			switch p.AuthType {
+			case "", "apiKey", "bearer":
+				p.AuthType = "none"
+			}
+			if strings.TrimSpace(p.BaseURL) == "" {
+				p.BaseURL = "https://www.workbuddy.ai"
+			} else if !SameBaseURLOrigin(p.BaseURL, "https://www.workbuddy.ai") {
+				return fmt.Errorf("provider %q: WorkBuddy baseUrl must be https://www.workbuddy.ai", p.ID)
+			} else {
+				p.BaseURL = "https://www.workbuddy.ai"
 			}
 		}
 		if p.AuthType == "chatgpt-oauth" {

@@ -1719,6 +1719,7 @@
             <option value="zai">Z.ai / GLM</option>
             <option value="kimi">Moonshot / Kimi</option>
             <option value="kiro">Kiro subscription (kiro-cli / Kiro IDE)</option>
+            <option value="workbuddy">WorkBuddy subscription (experimental)</option>
             <option value="ollama">Ollama (Local :11434)</option>
             <option value="lmstudio">LM Studio (Local :1234)</option>
           </select>
@@ -1788,6 +1789,26 @@
           <button type="button" class="btn btn-sm btn-danger" id="btn-kiro-cancel" data-i18n="common.cancel">Cancel</button>
         </div>
         <div id="kiro-status" class="mut">Checking Kiro sign-in…</div>
+      </div>
+
+      <div class="card">
+        <div class="ch">
+          <span class="ch-title"><span data-i18n="account.workbuddy_title">WorkBuddy Sign-in</span> <span class="badge b-gray" id="workbuddy-signin-badge">checking…</span></span>
+        </div>
+        <div class="mut" style="margin-bottom:8px;" data-i18n="account.workbuddy_desc">Unofficial/experimental WorkBuddy subscription. Sign in with your WorkBuddy account in the browser. Tokens stay on this machine; desktop WorkBuddy credentials are never read.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="btn btn-sm" id="btn-workbuddy-signin" data-i18n="account.workbuddy_signin">+ Sign in to WorkBuddy</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-workbuddy-models" data-i18n="account.fetch_models">Fetch &amp; add models</button>
+          <button type="button" class="btn btn-sm btn-danger hidden" id="btn-workbuddy-signout" data-i18n="account.sign_out">Sign out</button>
+        </div>
+        <div id="workbuddy-signin-url" class="signin-bar hidden">
+          <span data-i18n="account.waiting_signin">Waiting for browser sign-in…</span>
+          <a id="workbuddy-signin-link" href="#" target="_blank" rel="noopener" data-i18n="account.workbuddy_open_page">Open sign-in page</a>
+          <button type="button" class="btn btn-sm" id="btn-workbuddy-open" data-i18n="common.open">Open</button>
+          <button type="button" class="btn btn-sm" id="btn-workbuddy-copy-url" data-i18n="common.copy_url">Copy URL</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-workbuddy-cancel" data-i18n="common.cancel">Cancel</button>
+        </div>
+        <div id="workbuddy-status" class="mut">Checking WorkBuddy sign-in…</div>
       </div>
 
       <div id="providers-list"></div>
@@ -2086,6 +2107,13 @@ const state = {
   chatgptUsageFetchedAt: 0,
   kiroStatus: null,      // last /api/kiro/signin/status
   kiroStatusError: '',
+  workbuddyStatus: null, // last /api/workbuddy/status
+  workbuddyStatusError: '',
+  workbuddyUsage: null,
+  workbuddyUsageLoading: false,
+  workbuddyUsageError: '',
+  workbuddyUsageFetchedAt: 0,
+  workbuddyUsageQueued: false,
   kiroUsage: null,       // { email, plan, method, creditsUsed, creditsLimit, unit, resetsAt }
   kiroUsageLoading: false,
   kiroUsageError: '',
@@ -2162,6 +2190,7 @@ function setLang(lang) {
   syncTheme();
   renderHeaderAndAlerts();
   renderKiroAccount();
+  renderWorkBuddyAccount();
   renderChatGPTAccounts();
   renderModelCatalog();
   renderProviders();
@@ -2458,6 +2487,7 @@ async function loadAll(preserveDraft = false) {
     }
     renderAll(preserveDraft || hasDraft || !writeStillCurrent);
     refreshKiroStatus();
+    refreshWorkBuddyStatus();
   } catch (err) {
     if (startedLoadSeq <= state.lastLoadSettledSeq) return;
     state.lastLoadSettledSeq = startedLoadSeq;
@@ -2963,6 +2993,7 @@ function providerHost(url) {
 
 function providerKindLabel(p) {
   if (p.api === 'kiro') return t('provider.kind_kiro');
+  if (p.api === 'workbuddy') return t('provider.kind_workbuddy');
   if (p.auth === 'chatgpt-oauth') {
     const accounts = state.overview?.chatgptAccounts || [];
     if (p.accountId) {
@@ -3693,6 +3724,11 @@ function renderProviderUsageCards() {
       const cls = pct >= 95 ? 'b-err' : pct >= 85 ? 'b-warn' : 'b-ok';
       quotaPill += '<span class="badge ' + cls + '" title="' + esc(t('usage.kiro_credits_title')) + '">' + esc(t('usage.kiro_credits_badge', { pct: pct.toFixed(0) })) + '</span>';
     }
+    if (cfg?.api === 'workbuddy' && state.workbuddyUsage && Number(state.workbuddyUsage.creditsTotal) > 0 && Number.isFinite(Number(state.workbuddyUsage.creditsRemaining))) {
+      const left = Math.max(0, Math.min(100, Number(state.workbuddyUsage.creditsRemaining) / Number(state.workbuddyUsage.creditsTotal) * 100));
+      const cls = left <= 5 ? 'b-err' : left <= 15 ? 'b-warn' : 'b-ok';
+      quotaPill += '<span class="badge ' + cls + '" title="' + esc(t('usage.workbuddy_credits_title')) + '">' + esc(t('usage.workbuddy_credits_badge', { left: fmtWorkBuddyNum(state.workbuddyUsage.creditsRemaining) })) + '</span>';
+    }
 
     // Per-model rows for this provider (combine configured models + telemetry)
     const modelStatsForProv = byModel.filter((m) => m.providerId === id);
@@ -3767,6 +3803,7 @@ function renderProviderUsageCards() {
         '</div>' +
         (isOAuth ? renderChatGPTQuotaSection(id) : '') +
         (cfg?.api === 'kiro' ? renderKiroQuotaSection() : '') +
+        (cfg?.api === 'workbuddy' ? renderWorkBuddyQuotaSection() : '') +
         '<div>' +
           '<div class="usage-subhead" style="margin-bottom:6px;"><span>' + esc(t('usage.mini_models')) + '</span>' + healthBadge + '</div>' +
           modelsTable +
@@ -3790,6 +3827,9 @@ function renderProviderUsageCards() {
       if (d.open && p?.api === 'kiro') {
         maybeLoadKiroUsage(false);
       }
+      if (d.open && p?.api === 'workbuddy') {
+        maybeLoadWorkBuddyUsage(false);
+      }
     });
   });
   host.querySelectorAll?.('.usage-probe').forEach((b) => {
@@ -3800,6 +3840,9 @@ function renderProviderUsageCards() {
   });
   host.querySelectorAll?.('.btn-kiro-refresh-inline').forEach((b) => {
     b.onclick = () => loadKiroUsage(true);
+  });
+  host.querySelectorAll?.('.btn-workbuddy-refresh-inline').forEach((b) => {
+    b.onclick = () => loadWorkBuddyUsage(true);
   });
 }
 
@@ -3971,6 +4014,7 @@ function renderProviders() {
                     '<option value="openai-compatible" ' + (p.api === 'openai-compatible' ? 'selected' : '') + '>openai-compatible (/v1/chat/completions)</option>' +
                     '<option value="openai-responses" ' + (p.api === 'openai-responses' ? 'selected' : '') + '>openai-responses (/v1/responses)</option>' +
                     '<option value="kiro" ' + (p.api === 'kiro' ? 'selected' : '') + '>kiro (CodeWhisperer subscription)</option>' +
+                    '<option value="workbuddy" ' + (p.api === 'workbuddy' ? 'selected' : '') + '>workbuddy (experimental subscription)</option>' +
                   '</select>' +
                 '</div>' +
                 '<div class="field"><label>' + esc(t('provider.auth_mode')) + '</label>' +
@@ -5464,7 +5508,7 @@ async function fetchModelsForProvider(pi, btn) {
     toast(t('provider.fetch_failed', { error: err.message }), 'err');
   } finally {
     btn.disabled = false;
-    btn.textContent = btn.id === 'btn-kiro-models' ? t('account.fetch_models') : t('provider.fetch');
+    btn.textContent = (btn.id === 'btn-kiro-models' || btn.id === 'btn-workbuddy-models') ? t('account.fetch_models') : t('provider.fetch');
   }
 }
 
@@ -5496,6 +5540,7 @@ function addProviderPreset(kind) {
     zai: { id: 'zai-' + n, name: 'Z.ai / GLM ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.z.ai/api/paas/v4', model: 'glm-5.3' },
     kimi: { id: 'kimi-' + n, name: 'Moonshot / Kimi ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.moonshot.ai/v1', model: 'kimi-k2.5' },
     kiro: { id: kiroId, name: kiroName, api: 'kiro', auth: 'none', baseUrl: 'https://kiro.dev', model: 'auto', maxTokens: 64000 },
+    workbuddy: { id: 'workbuddy', name: 'WorkBuddy (experimental)', api: 'workbuddy', auth: 'none', baseUrl: 'https://www.workbuddy.ai', model: 'default-model', contextWindow: 32768, maxTokens: 4096 },
     ollama: { id: 'ollama-' + n, name: 'Ollama (Local) ' + n, api: 'openai-compatible', auth: 'none', baseUrl: 'http://127.0.0.1:11434/v1', model: 'llama3.3' },
     lmstudio: { id: 'lmstudio-' + n, name: 'LM Studio (Local) ' + n, api: 'openai-compatible', auth: 'none', baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model' },
   };
@@ -5524,7 +5569,7 @@ function addProviderPreset(kind) {
   }));
   state.config.providers.push({
     id, name: p.name, enabled: true, api: p.api, baseUrl: p.baseUrl, auth: p.auth, apiKey: '',
-    source: p.auth === 'chatgpt-oauth' ? 'chatgpt' : p.auth === 'none' ? 'local' : 'manual', models,
+    source: p.auth === 'chatgpt-oauth' ? 'chatgpt' : p.api === 'workbuddy' ? 'workbuddy' : p.auth === 'none' ? 'local' : 'manual', models,
   });
   state.openSettings[id] = true;
   markDirty(true);
@@ -5551,6 +5596,241 @@ async function refreshKiroStatus() {
   } catch (err) {
     state.kiroStatusError = err.message || t('common.unknown_error');
     renderKiroAccount();
+  }
+}
+
+function fmtWorkBuddyNum(n) {
+  if (n === null || n === undefined || n === '' || !Number.isFinite(Number(n))) return t('account.workbuddy_credits_unknown');
+  return Number(n).toLocaleString(undefined, { maximumFractionDigits: 6 });
+}
+
+function workbuddyKnown(n) {
+  return n !== null && n !== undefined && n !== '' && Number.isFinite(Number(n));
+}
+
+function workbuddyGrantKind(kind) {
+  if (kind === 'base') return t('account.workbuddy_grant_base');
+  if (kind === 'daily') return t('account.workbuddy_grant_daily');
+  if (kind === 'bonus') return t('account.workbuddy_grant_bonus');
+  if (kind === 'topup') return t('account.workbuddy_grant_topup');
+  return t('account.workbuddy_grant_other');
+}
+
+function workbuddyExpiryLabel(item) {
+  if (item && Number.isFinite(Number(item.expiresAt))) {
+    return t('account.workbuddy_expires', { time: new Date(Number(item.expiresAt)).toLocaleString() });
+  }
+  if (item && typeof item.expiresText === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(item.expiresText)) {
+    return t('account.workbuddy_expires_server', { time: item.expiresText });
+  }
+  return t('account.workbuddy_expires_unknown');
+}
+
+function workbuddyCreditsHTML() {
+  const a = state.workbuddyUsage;
+  if (!a) return '';
+  const remaining = a.creditsRemaining;
+  const total = a.creditsTotal;
+  const used = a.creditsUsed;
+  const knownBar = workbuddyKnown(remaining) && workbuddyKnown(total) && Number(total) > 0;
+  const leftPct = knownBar ? Math.max(0, Math.min(100, Number(remaining) / Number(total) * 100)) : 0;
+  const fillCls = knownBar && leftPct <= 5 ? ' err' : knownBar && leftPct <= 15 ? ' warn' : '';
+  let summary;
+  if (workbuddyKnown(remaining) && workbuddyKnown(total) && workbuddyKnown(used)) {
+    summary = t('account.workbuddy_credits_summary', {
+      remaining: fmtWorkBuddyNum(remaining), total: fmtWorkBuddyNum(total), used: fmtWorkBuddyNum(used),
+    });
+  } else if (workbuddyKnown(remaining)) {
+    summary = t('account.workbuddy_credits_left', { remaining: fmtWorkBuddyNum(remaining) });
+  } else {
+    summary = t('account.workbuddy_credits_unavailable');
+  }
+  if (a.stale) summary += ' · ' + t('account.workbuddy_credits_stale');
+  let html = '<div class="quota-item">' +
+    '<div class="quota-row">' +
+      '<span class="quota-label">' + esc(t('account.workbuddy_credits_label')) + '</span>' +
+      '<span class="quota-val">' + esc(summary) + '</span>' +
+    '</div>';
+  if (knownBar) {
+    html += '<div class="quota-track" role="progressbar" aria-label="' + esc(t('account.workbuddy_credits_aria')) + '" aria-valuenow="' + Math.round(leftPct) + '" aria-valuemin="0" aria-valuemax="100">' +
+      '<div class="quota-fill' + fillCls + '" style="width:' + leftPct.toFixed(1) + '%"></div>' +
+    '</div>';
+  }
+  html += '</div>';
+  const details = a.packageDetails || {};
+  const items = Array.isArray(details.items) ? details.items.slice() : [];
+  items.sort((x, y) => {
+    const rank = (k) => (k === 'base' ? 0 : k === 'daily' ? 1 : 2);
+    return rank(x.kind) - rank(y.kind) || ((x.expiresAt ?? Infinity) - (y.expiresAt ?? Infinity));
+  });
+  if (items.length) {
+    html += '<div class="quota-meta" style="margin-top:8px;">';
+    items.forEach((item) => {
+      html += '<div>' + esc(t('account.workbuddy_grant_line', {
+        kind: workbuddyGrantKind(item.kind),
+        remaining: fmtWorkBuddyNum(item.remaining),
+        total: fmtWorkBuddyNum(item.total),
+        used: fmtWorkBuddyNum(item.used),
+        expiry: workbuddyExpiryLabel(item),
+      })) + '</div>';
+    });
+    html += '</div>';
+  }
+  if (details.state === 'partial') html += '<div class="mut" style="margin-top:4px;">' + esc(t('account.workbuddy_packages_partial')) + '</div>';
+  else if (details.state === 'unavailable') html += '<div class="mut" style="margin-top:4px;">' + esc(t('account.workbuddy_packages_unavailable')) + '</div>';
+  return html;
+}
+
+function renderWorkBuddyAccount() {
+  if (typeof document === 'undefined') return;
+  const badge = $('#workbuddy-signin-badge');
+  const out = $('#btn-workbuddy-signout');
+  const host = $('#workbuddy-status');
+  const st = state.workbuddyStatus;
+
+  if (state.workbuddyStatusError) {
+    if (badge) badge.textContent = t('account.workbuddy_unavailable');
+    if (out) out.classList?.add('hidden');
+    if (host) host.textContent = t('account.workbuddy_status_unavailable', { error: state.workbuddyStatusError });
+    return;
+  }
+  if (!st) {
+    if (badge) badge.textContent = t('account.workbuddy_checking');
+    if (out) out.classList?.add('hidden');
+    if (host) host.textContent = state.offline ? t('status.gateway_offline') : t('account.workbuddy_status_checking');
+    return;
+  }
+  if (badge) badge.textContent = st.signedIn ? t('account.workbuddy_signed_in') : t('account.workbuddy_not_signed_in');
+  if (out) out.classList?.toggle('hidden', !st.signedIn);
+  if (!host) return;
+  if (!st.signedIn) {
+    host.textContent = st.state === 'waiting' || st.state === 'finishing'
+      ? t('account.waiting_signin')
+      : t('account.workbuddy_status_not_signed_in');
+    return;
+  }
+  const a = state.workbuddyUsage || {};
+  const user = st.user || '';
+  const refreshing = state.workbuddyUsageLoading;
+  const plan = a.planName || '';
+  const paid = a.isPaidUser === true ? t('account.workbuddy_paid') : a.isPaidUser === false ? t('account.workbuddy_free') : '';
+  const head = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+      '<strong>' + esc(user ? t('account.workbuddy_signed_in_label') + ': ' + user : t('account.workbuddy_signed_in_label')) + '</strong>' +
+      (plan ? '<span class="badge b-primary">' + esc(plan) + '</span>' : '') +
+      (paid ? '<span class="badge b-gray">' + esc(paid) + '</span>' : '') +
+    '</div>' +
+    '<button type="button" class="btn btn-sm" id="btn-workbuddy-usage-refresh"' + (refreshing ? ' disabled' : '') + '>' +
+      esc(refreshing ? t('common.refreshing') : t('account.workbuddy_refresh_credits')) +
+    '</button>' +
+  '</div>';
+  let body;
+  if (state.workbuddyUsage) body = workbuddyCreditsHTML();
+  else if (state.workbuddyUsageError) body = '<div class="mut" style="color:var(--by-error);">' + esc(state.workbuddyUsageError) + '</div>';
+  else body = '<div class="mut">' + esc(refreshing ? t('account.workbuddy_loading_credits') : t('account.workbuddy_credits_unavailable')) + '</div>';
+  host.innerHTML = head + body;
+  const btn = host.querySelector?.('#btn-workbuddy-usage-refresh');
+  if (btn) btn.onclick = () => loadWorkBuddyUsage(true);
+}
+
+async function loadWorkBuddyUsage(force = false) {
+  if (state.workbuddyUsageLoading) {
+    if (force) state.workbuddyUsageQueued = true;
+    return;
+  }
+  state.workbuddyUsageLoading = true;
+  state.workbuddyUsageError = '';
+  renderWorkBuddyAccount();
+  renderProviderUsageCards();
+  try {
+    const res = force
+      ? await api('/api/workbuddy/usage', 'POST', { force: true })
+      : await api('/api/workbuddy/usage', 'GET');
+    if (!res.signedIn) {
+      state.workbuddyUsage = null;
+      state.workbuddyUsageFetchedAt = 0;
+    } else if (res.ok) {
+      state.workbuddyUsage = res.account || null;
+      state.workbuddyUsageFetchedAt = Date.now();
+    } else {
+      state.workbuddyUsageError = res.error || t('account.workbuddy_read_err');
+    }
+    if (force) toast(state.workbuddyUsageError ? t('account.workbuddy_credits_failed', { error: state.workbuddyUsageError }) : t('account.workbuddy_credits_refreshed'), state.workbuddyUsageError ? 'err' : '');
+  } catch (err) {
+    state.workbuddyUsageError = err.message || t('account.workbuddy_read_err');
+    if (force) toast(t('account.workbuddy_credits_failed', { error: state.workbuddyUsageError }), 'err');
+  } finally {
+    state.workbuddyUsageLoading = false;
+    renderWorkBuddyAccount();
+    renderProviderUsageCards();
+    if (state.workbuddyUsageQueued) {
+      state.workbuddyUsageQueued = false;
+      loadWorkBuddyUsage(true);
+    }
+  }
+}
+
+function maybeLoadWorkBuddyUsage(force = false) {
+  if (!state.workbuddyStatus?.signedIn || state.offline || state.workbuddyUsageLoading) {
+    if (force && state.workbuddyStatus?.signedIn && !state.offline) state.workbuddyUsageQueued = true;
+    return;
+  }
+  const stale = !state.workbuddyUsageFetchedAt || (Date.now() - state.workbuddyUsageFetchedAt) > 60000;
+  if (force || stale) loadWorkBuddyUsage(force);
+}
+
+function renderWorkBuddyQuotaSection() {
+  const a = state.workbuddyUsage;
+  const note = state.workbuddyUsageLoading
+    ? t('account.workbuddy_checking_live')
+    : state.workbuddyUsageFetchedAt
+      ? t('usage.updated_at', { time: fmtRelativeTime(new Date(state.workbuddyUsageFetchedAt).toISOString()) })
+      : t('account.workbuddy_refresh_hint');
+  let inner;
+  if (a) {
+    inner = '<div class="usage-acct-card">' +
+      '<div class="usage-acct-head">' +
+        '<span class="acct-name">' + esc(t('account.workbuddy_account')) + '</span>' +
+        (a.planName ? '<span class="badge b-primary">' + esc(a.planName) + '</span>' : '') +
+      '</div>' +
+      workbuddyCreditsHTML() +
+    '</div>';
+  } else if (state.workbuddyUsageLoading) {
+    inner = '<div class="mut">' + esc(t('account.workbuddy_loading_live')) + '</div>';
+  } else if (state.workbuddyUsageError) {
+    inner = '<div class="mut" style="color:var(--by-error);">' + esc(state.workbuddyUsageError) + '</div>';
+  } else {
+    inner = '<div class="mut">' + esc(t('account.workbuddy_no_live_data')) + '</div>';
+  }
+  return '<div>' +
+    '<div class="usage-subhead" style="margin-bottom:8px;">' +
+      '<span>' + esc(t('account.workbuddy_credits_heading')) + ' · <span class="mut" style="font-weight:400;">' + esc(note) + '</span></span>' +
+      '<button type="button" class="btn btn-sm btn-workbuddy-refresh-inline"' + (state.workbuddyUsageLoading ? ' disabled' : '') + '>' +
+        esc(state.workbuddyUsageLoading ? t('common.refreshing') : t('account.workbuddy_refresh_credits')) +
+      '</button>' +
+    '</div>' + inner +
+  '</div>';
+}
+
+async function refreshWorkBuddyStatus() {
+  const badge = $('#workbuddy-signin-badge');
+  if (!badge) return;
+  try {
+    const res = await api('/api/workbuddy/status', 'GET');
+    const st = res.status || {};
+    state.workbuddyStatus = st;
+    state.workbuddyStatusError = '';
+    renderWorkBuddyAccount();
+    if (st.signedIn) {
+      maybeLoadWorkBuddyUsage(false);
+    } else {
+      state.workbuddyUsage = null;
+      state.workbuddyUsageFetchedAt = 0;
+      state.workbuddyUsageError = '';
+    }
+  } catch (err) {
+    state.workbuddyStatusError = err.message || t('common.unknown_error');
+    renderWorkBuddyAccount();
   }
 }
 
@@ -5755,6 +6035,93 @@ function init() {
     let pi = state.config.providers.findIndex((p) => p.api === 'kiro');
     if (pi < 0) {
       addProviderPreset('kiro');
+      pi = state.config.providers.length - 1;
+    }
+    await fetchModelsForProvider(pi, e.currentTarget);
+  };
+  $('#btn-workbuddy-signin').onclick = async (e) => {
+    if (state.offline) { toast(t('account.workbuddy_offline'), 'err'); return; }
+    const btn = e.currentTarget;
+    const urlBox = $('#workbuddy-signin-url');
+    const urlLink = $('#workbuddy-signin-link');
+    btn.disabled = true;
+    btn.textContent = t('common.starting');
+    try {
+      let st = {};
+      try {
+        st = (await api('/api/workbuddy/signin', 'POST', {})).status || {};
+      } catch (startErr) {
+        if (!(startErr.status === 409 || startErr.data?.conflict)) throw startErr;
+        st = (await api('/api/workbuddy/status', 'GET')).status || {};
+      }
+      const showURL = (u) => {
+        if (!u || !/^https?:\/\//i.test(u) || !urlBox || !urlLink) return false;
+        urlLink.href = u;
+        urlBox.classList.remove('hidden');
+        return true;
+      };
+      let opened = false;
+      showURL(st.url);
+      if (st.url && !opened) { opened = true; try { window.open(st.url, '_blank', 'noopener'); } catch {} }
+      const deadline = Date.now() + 310000;
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500));
+        st = (await api('/api/workbuddy/status', 'GET')).status || {};
+        if (st.url && showURL(st.url) && !opened) {
+          opened = true;
+          try { window.open(st.url, '_blank', 'noopener'); } catch {}
+        }
+        if (st.state === 'done') {
+          toast(t('account.workbuddy_signed_in_toast', { user: st.user ? ': ' + st.user : '' }));
+          await refreshWorkBuddyStatus();
+          loadAll(true);
+          break;
+        }
+        if (st.state === 'failed' || st.state === 'canceled') throw new Error(st.error || t('account.signin_status_err', { status: st.state }));
+        if (st.state === 'idle') throw new Error(t('account.signin_stopped'));
+        if (Date.now() > deadline) throw new Error(t('account.signin_timeout'));
+      }
+    } catch (err) {
+      toast(t('account.workbuddy_signin_failed', { error: err.message }), 'err');
+      await refreshWorkBuddyStatus();
+    } finally {
+      if (urlBox) urlBox.classList.add('hidden');
+      btn.disabled = false;
+      btn.textContent = t('account.workbuddy_signin');
+    }
+  };
+  $('#btn-workbuddy-open').onclick = () => {
+    const url = $('#workbuddy-signin-link')?.href || '';
+    if (url) window.open(url, '_blank', 'noopener');
+  };
+  $('#btn-workbuddy-copy-url').onclick = async () => {
+    const url = $('#workbuddy-signin-link')?.href || '';
+    try { await navigator.clipboard.writeText(url); toast(t('account.workbuddy_url_copied')); }
+    catch { toast(t('common.clipboard_manual'), 'err'); }
+  };
+  $('#btn-workbuddy-cancel').onclick = async () => {
+    try {
+      await api('/api/workbuddy/cancel', 'POST', {});
+      toast(t('account.workbuddy_cancelled'));
+      await refreshWorkBuddyStatus();
+    } catch (err) { toast(t('account.cancel_failed', { error: err.message }), 'err'); }
+  };
+  $('#btn-workbuddy-signout').onclick = async () => {
+    try {
+      await api('/api/workbuddy/signout', 'POST', {});
+      toast(t('account.workbuddy_removed'));
+      state.workbuddyUsage = null;
+      state.workbuddyUsageFetchedAt = 0;
+      state.workbuddyUsageError = '';
+      await refreshWorkBuddyStatus();
+      loadAll(true);
+    } catch (err) { toast(t('account.signout_failed', { error: err.message }), 'err'); }
+  };
+  $('#btn-workbuddy-models').onclick = async (e) => {
+    if (!state.config) { toast(t('account.offline_models'), 'err'); return; }
+    let pi = state.config.providers.findIndex((p) => p.api === 'workbuddy');
+    if (pi < 0) {
+      addProviderPreset('workbuddy');
       pi = state.config.providers.length - 1;
     }
     await fetchModelsForProvider(pi, e.currentTarget);

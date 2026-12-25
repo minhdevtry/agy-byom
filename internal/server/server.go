@@ -24,14 +24,15 @@ import (
 )
 
 type Server struct {
-	store          *config.Store
-	guard          *router.Guard
-	telemetry      *telemetry.Store
-	cloudCode      *cloudCodeClient
-	catalogFetches catalogFetchLog
-	siwc           *auth.SIWCManager
-	kiroSignIn     *auth.KiroSignIn
-	kiroUsage      struct {
+	store           *config.Store
+	guard           *router.Guard
+	telemetry       *telemetry.Store
+	cloudCode       *cloudCodeClient
+	catalogFetches  catalogFetchLog
+	siwc            *auth.SIWCManager
+	kiroSignIn      *auth.KiroSignIn
+	workbuddySignIn *auth.WorkBuddySignIn
+	kiroUsage       struct {
 		sync.Mutex
 		at   time.Time
 		acct auth.KiroAccount
@@ -124,6 +125,7 @@ func New(store *config.Store, tel *telemetry.Store) *Server {
 	accountsPath := auth.DefaultChatGPTAccountsPath(filepath.Dir(store.Path()))
 	s.siwc = auth.NewSIWCManager(accountsPath, s.httpClient)
 	auth.SetKiroTransport(s.httpClient.Transport)
+	auth.SetWorkBuddyTransport(s.httpClient.Transport)
 	if updateCheckAutoStartEnabled() {
 		// Follow newer Codex CLI releases so ChatGPT keeps offering new models
 		// (#63); tests stay on the compiled-in version.
@@ -131,6 +133,8 @@ func New(store *config.Store, tel *telemetry.Store) *Server {
 	}
 	auth.SetKiroAccountPath(filepath.Join(filepath.Dir(store.Path()), "kiro", "kiro-auth-token.json"))
 	s.kiroSignIn = auth.NewKiroSignIn()
+	auth.SetWorkBuddyAccountPath(filepath.Join(filepath.Dir(store.Path()), "workbuddy", "workbuddy-auth-token.json"))
+	s.workbuddySignIn = auth.NewWorkBuddySignIn()
 
 	s.registerRoutes()
 	if updateCheckAutoStartEnabled() {
@@ -295,6 +299,18 @@ func (s *Server) registerRoutes() {
 		}
 	}))
 	s.mux.HandleFunc("/api/v1/kiro/signout", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleKiroSignOut)))
+	s.mux.HandleFunc("/api/v1/workbuddy/signin", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleWorkBuddySignInStart)))
+	s.mux.HandleFunc("/api/v1/workbuddy/status", s.protectAdminAPI(requireMethod(http.MethodGet, s.handleWorkBuddySignInStatus)))
+	s.mux.HandleFunc("/api/v1/workbuddy/cancel", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleWorkBuddySignInCancel)))
+	s.mux.HandleFunc("/api/v1/workbuddy/signout", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleWorkBuddySignOut)))
+	s.mux.HandleFunc("/api/v1/workbuddy/usage", s.protectAdminAPI(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodPost:
+			s.handleWorkBuddyUsage(w, r)
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		}
+	}))
 	s.mux.HandleFunc("/api/v1/antigravity/sync", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleAntigravitySync)))
 	s.mux.HandleFunc("/api/v1/events", s.protectAdminAPI(requireMethod(http.MethodGet, s.handleLiveEvents)))
 	s.mux.HandleFunc("/api/v1/metrics/reset", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleResetMetrics)))
