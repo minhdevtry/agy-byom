@@ -146,7 +146,7 @@ func pickerKey(s string) string {
 
 // pickerEffortSuffixes are the effort variants the gateway appends to a
 // catalog key (see internal/server/cloudcode.go).
-var pickerEffortSuffixes = []string{"low", "medium", "high", "xhigh", "max", "ultra"}
+var pickerEffortSuffixes = []string{"off", "low", "medium", "high", "xhigh", "max", "ultra"}
 
 // expectedPickerModel is one model the user expects to see in the picker.
 type expectedPickerModel struct {
