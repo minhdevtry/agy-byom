@@ -126,7 +126,7 @@ func printUsage() {
 	fmt.Printf(`agy-byom v%s — Local BYOM / BYOK Gateway & Studio for Google Antigravity
 
 Usage:
-  agy-byom serve [--port 24180] [--config path]      Start loopback gateway (UI: BYOM Studio plugin)
+  agy-byom serve [--port 24180] [--config path] [--supervise]  Start loopback gateway (UI: BYOM Studio plugin)
   agy-byom add-provider [flags] [--account-id id]    Add or update a provider & model (great for scripts/agents)
   agy-byom presets [--json]                          List provider preset keys
   agy-byom settings [--proxy-url url|--clear-proxy] [--fallback-on-statuses list] [--hide|--unhide provider/model] [--sync] [--json]  Show or change proxy, fallback statuses & hidden models
@@ -158,7 +158,12 @@ func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	cfgPath := fs.String("config", "", "Path to config.json vault")
 	portFlag := fs.Int("port", 0, "Override listen port on 127.0.0.1")
+	supervise := fs.Bool("supervise", false, "Run crash-recovery supervisor loop for the gateway")
 	_ = fs.Parse(args)
+
+	if *supervise {
+		return cmdServeSupervise(*cfgPath, *portFlag)
+	}
 
 	store, err := config.NewStore(*cfgPath)
 	if err != nil {
@@ -205,6 +210,12 @@ func cmdServe(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	stopShutdownEvent, evErr := antigravity.ListenShutdownEvent(stop)
+	if evErr != nil {
+		fmt.Fprintf(os.Stderr, "! Warning: could not create Windows shutdown event: %v\n", evErr)
+	}
+	defer stopShutdownEvent()
 
 	srv.SetShutdownFunc(stop)
 
