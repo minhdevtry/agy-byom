@@ -1720,6 +1720,7 @@
             <option value="zai">Z.ai / GLM</option>
             <option value="kimi">Moonshot / Kimi</option>
             <option value="kiro">Kiro subscription (kiro-cli / Kiro IDE)</option>
+            <option value="devin">Devin subscription (Cognition SWE)</option>
             <option value="ollama">Ollama (Local :11434)</option>
             <option value="lmstudio">LM Studio (Local :1234)</option>
           </select>
@@ -1789,6 +1790,23 @@
           <button type="button" class="btn btn-sm btn-danger" id="btn-kiro-cancel" data-i18n="common.cancel">Cancel</button>
         </div>
         <div id="kiro-status" class="mut">Checking Kiro sign-in…</div>
+      </div>
+
+      <div class="card">
+        <div class="ch">
+          <span class="ch-title"><span data-i18n="account.devin_title">Devin Sign-in</span> <span class="badge b-gray" id="devin-signin-badge">checking…</span></span>
+        </div>
+        <div class="mut" style="margin-bottom:8px;" data-i18n="account.devin_desc_prefix">Use the full Devin (SWE) model lineup with the session your Devin Desktop app or Devin CLI already holds.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="btn btn-sm" id="btn-devin-signin" data-i18n="account.devin_detect">Detect &amp; sign in</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-devin-models" data-i18n="account.fetch_models">Fetch &amp; add models</button>
+          <button type="button" class="btn btn-sm btn-danger hidden" id="btn-devin-signout" data-i18n="account.sign_out">Sign out</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <input type="password" id="devin-token-input" placeholder="Paste devin-session-token$… here" data-i18n-placeholder="account.devin_token_placeholder" autocomplete="off" style="flex:1;min-width:0;" />
+          <button type="button" class="btn btn-sm" id="btn-devin-use-token" data-i18n="account.devin_use_token">Use pasted token</button>
+        </div>
+        <div id="devin-status" class="mut">Checking Devin sign-in…</div>
       </div>
 
       <div id="providers-list"></div>
@@ -2065,6 +2083,24 @@ const I18N = {
     "account.confirm_signout": "Sign out and remove ChatGPT account “{name}”? This takes effect immediately.",
     "account.confirm_signout_title": "Sign out ChatGPT account",
     "account.cooldown_cleared": "Cooldown cleared.",
+    "account.devin_checking": "checking…",
+    "account.devin_desc_prefix": "Use the full Devin (SWE) model lineup with the session your Devin Desktop app or Devin CLI already holds. Detection scans the standard credential locations on this machine — no browser round-trip needed; you can also paste a session token.",
+    "account.devin_detect": "Detect & sign in",
+    "account.devin_not_signed_in": "not signed in",
+    "account.devin_offline": "Gateway offline — cannot start Devin sign-in.",
+    "account.devin_removed": "Devin sign-in removed.",
+    "account.devin_signed_in": "signed in",
+    "account.devin_signed_in_toast": "Devin signed in{source}",
+    "account.devin_signin_failed": "Devin sign-in failed: {error}",
+    "account.devin_source_suffix": " · {source}",
+    "account.devin_status_checking": "Checking Devin sign-in…",
+    "account.devin_status_not_signed_in": "Not signed in — click Detect & sign in, or paste a session token below.",
+    "account.devin_status_unavailable": "Devin status unavailable: {error}",
+    "account.devin_title": "Devin Sign-in",
+    "account.devin_token_placeholder": "Paste devin-session-token$… here",
+    "account.devin_token_required": "Paste a session token first",
+    "account.devin_use_token": "Use pasted token",
+    "account.devin_validating": "Validating token…",
     "account.disabled_toast": "Account disabled.",
     "account.empty": "No ChatGPT account yet. Click {addBtn} (Codex OAuth works on Free plans) or {importBtn}.",
     "account.empty_usage": "No ChatGPT accounts connected yet. Open {connect} to sign in.",
@@ -2691,6 +2727,24 @@ const I18N = {
     "account.confirm_signout": "Đăng xuất và gỡ tài khoản ChatGPT “{name}”? Thao tác này có hiệu lực ngay.",
     "account.confirm_signout_title": "Đăng xuất tài khoản ChatGPT",
     "account.cooldown_cleared": "Đã xóa cooldown.",
+    "account.devin_checking": "đang kiểm tra…",
+    "account.devin_desc_prefix": "Dùng toàn bộ model Devin (SWE) với phiên mà Devin Desktop hoặc Devin CLI đang lưu trên máy này. Tính năng quét tự động các vị trí credential chuẩn — không cần trình duyệt; bạn cũng có thể dán session token thủ công.",
+    "account.devin_detect": "Quét & đăng nhập",
+    "account.devin_not_signed_in": "chưa đăng nhập",
+    "account.devin_offline": "Gateway offline — không thể bắt đầu đăng nhập Devin.",
+    "account.devin_removed": "Đã xóa đăng nhập Devin.",
+    "account.devin_signed_in": "đã đăng nhập",
+    "account.devin_signed_in_toast": "Đã đăng nhập Devin{source}",
+    "account.devin_signin_failed": "Đăng nhập Devin thất bại: {error}",
+    "account.devin_source_suffix": " · {source}",
+    "account.devin_status_checking": "Đang kiểm tra đăng nhập Devin…",
+    "account.devin_status_not_signed_in": "Chưa đăng nhập — bấm Quét & đăng nhập, hoặc dán session token bên dưới.",
+    "account.devin_status_unavailable": "Không đọc được trạng thái Devin: {error}",
+    "account.devin_title": "Đăng nhập Devin",
+    "account.devin_token_placeholder": "Dán devin-session-token$… vào đây",
+    "account.devin_token_required": "Hãy dán session token trước",
+    "account.devin_use_token": "Dùng token đã dán",
+    "account.devin_validating": "Đang xác thực token…",
     "account.disabled_toast": "Đã tắt tài khoản.",
     "account.empty": "Chưa có tài khoản ChatGPT nào. Bấm {addBtn} (Codex OAuth chạy được trên gói Free) hoặc {importBtn}.",
     "account.empty_usage": "Chưa kết nối tài khoản ChatGPT nào. Mở {connect} để đăng nhập.",
@@ -3317,6 +3371,24 @@ const I18N = {
     "account.confirm_signout": "退出并移除 ChatGPT 账号“{name}”？此操作立即生效。",
     "account.confirm_signout_title": "退出 ChatGPT 账号",
     "account.cooldown_cleared": "已清除冷却。",
+    "account.devin_checking": "检查中…",
+    "account.devin_desc_prefix": "使用 Devin Desktop 或 Devin CLI 在本机上已保存的会话，即可使用完整的 Devin (SWE) 模型。自动检测会扫描标准凭据位置——无需浏览器；也可以手动粘贴会话 token。",
+    "account.devin_detect": "检测并登录",
+    "account.devin_not_signed_in": "未登录",
+    "account.devin_offline": "网关离线——无法开始 Devin 登录。",
+    "account.devin_removed": "已移除 Devin 登录。",
+    "account.devin_signed_in": "已登录",
+    "account.devin_signed_in_toast": "Devin 已登录{source}",
+    "account.devin_signin_failed": "Devin 登录失败：{error}",
+    "account.devin_source_suffix": " · {source}",
+    "account.devin_status_checking": "正在检查 Devin 登录…",
+    "account.devin_status_not_signed_in": "未登录——点击检测并登录，或在下方粘贴会话 token。",
+    "account.devin_status_unavailable": "无法读取 Devin 状态：{error}",
+    "account.devin_title": "Devin 登录",
+    "account.devin_token_placeholder": "在此粘贴 devin-session-token$…",
+    "account.devin_token_required": "请先粘贴会话 token",
+    "account.devin_use_token": "使用粘贴的 token",
+    "account.devin_validating": "正在验证 token…",
     "account.disabled_toast": "账号已禁用。",
     "account.empty": "尚无 ChatGPT 账号。点击 {addBtn}（Codex OAuth 支持 Free 套餐）或 {importBtn}。",
     "account.empty_usage": "尚未连接 ChatGPT 账号。打开 {connect} 进行登录。",
@@ -3971,6 +4043,8 @@ const state = {
   kiroUsageError: '',
   kiroUsageFetchedAt: 0,
   kiroUsageQueued: false,
+  devinStatus: null,      // last /api/devin/signin/status
+  devinStatusError: '',
   discovered: {},        // provider ID -> { models: [], filter: '' }
   modelTest: {},         // provider ID::model ID -> { ok, ms, err }
   pricingErrors: {},     // provider ID::model ID -> error string
@@ -4338,6 +4412,7 @@ async function loadAll(preserveDraft = false) {
     }
     renderAll(preserveDraft || hasDraft || !writeStillCurrent);
     refreshKiroStatus();
+    refreshDevinStatus();
   } catch (err) {
     if (startedLoadSeq <= state.lastLoadSettledSeq) return;
     state.lastLoadSettledSeq = startedLoadSeq;
@@ -5306,6 +5381,53 @@ function renderKiroAccount() {
   host.innerHTML = head + body;
   const btn = host.querySelector?.('#btn-kiro-usage-refresh');
   if (btn) btn.onclick = () => loadKiroUsage(true);
+}
+
+function renderDevinAccount() {
+  const badge = $('#devin-signin-badge');
+  const out = $('#btn-devin-signout');
+  const host = $('#devin-status');
+  const st = state.devinStatus;
+
+  if (state.devinStatusError) {
+    if (badge) badge.textContent = t('account.kiro_unavailable');
+    if (out) out.classList?.add('hidden');
+    if (host) host.textContent = t('account.devin_status_unavailable', { error: state.devinStatusError });
+    return;
+  }
+  if (!st) {
+    if (badge) badge.textContent = t('account.devin_checking');
+    if (out) out.classList?.add('hidden');
+    if (host) host.textContent = state.offline ? t('status.gateway_offline') : t('account.devin_status_checking');
+    return;
+  }
+  if (badge) badge.textContent = st.signedIn ? t('account.devin_signed_in') : t('account.devin_not_signed_in');
+  if (out) out.classList?.toggle('hidden', !(st.signedIn && st.source === 'stored'));
+  if (!host) return;
+  if (!st.signedIn) {
+    host.textContent = st.state === 'validating'
+      ? t('account.devin_validating')
+      : (st.error || t('account.devin_status_not_signed_in'));
+    return;
+  }
+  const src = st.sourceLabel || st.source || '';
+  const preview = st.tokenPreview ? ' <code>' + esc(st.tokenPreview) + '</code>' : '';
+  host.innerHTML = '<strong>' + esc(src) + '</strong>' + preview +
+    (st.warning ? '<div class="mut" style="margin-top:4px;">' + esc(st.warning) + '</div>' : '');
+}
+
+async function refreshDevinStatus() {
+  const badge = $('#devin-signin-badge');
+  if (!badge) return;
+  try {
+    const res = await api('/api/devin/signin/status', 'GET');
+    state.devinStatus = res.status || {};
+    state.devinStatusError = '';
+    renderDevinAccount();
+  } catch (err) {
+    state.devinStatusError = err.message || t('common.unknown_error');
+    renderDevinAccount();
+  }
 }
 
 async function loadKiroUsage(force = false) {
@@ -7635,6 +7757,78 @@ function init() {
     let pi = state.config.providers.findIndex((p) => p.api === 'kiro');
     if (pi < 0) {
       addProviderPreset('kiro');
+      pi = state.config.providers.length - 1;
+    }
+    await fetchModelsForProvider(pi, e.currentTarget);
+  };
+  const devinSignInPoll = async () => {
+    const deadline = Date.now() + 45000;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 800));
+      const st = (await api('/api/devin/signin/status', 'GET')).status || {};
+      if (st.state === 'done') return st;
+      if (st.state === 'failed' || st.state === 'canceled') throw new Error(st.error || t('account.signin_status_err', { status: st.state }));
+      if (st.state === 'idle') throw new Error(t('account.signin_stopped'));
+      if (st.state !== 'validating') return st; // scan-only completion path
+      if (Date.now() > deadline) throw new Error(t('account.signin_timeout'));
+    }
+  };
+  const devinAfterSignedIn = async (st) => {
+    toast(t('account.devin_signed_in_toast', { source: st?.sourceLabel ? t('account.devin_source_suffix', { source: st.sourceLabel }) : '' }));
+    await refreshDevinStatus();
+    loadAll(true);
+  };
+  $('#btn-devin-signin').onclick = async (e) => {
+    if (state.offline) { toast(t('account.devin_offline'), 'err'); return; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('common.starting');
+    try {
+      await api('/api/devin/signin', 'POST', {});
+      const st = await devinSignInPoll();
+      await devinAfterSignedIn(st);
+    } catch (err) {
+      toast(t('account.devin_signin_failed', { error: err.message }), 'err');
+      await refreshDevinStatus();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t('account.devin_detect');
+    }
+  };
+  $('#btn-devin-use-token').onclick = async (e) => {
+    if (state.offline) { toast(t('account.devin_offline'), 'err'); return; }
+    const input = $('#devin-token-input');
+    const token = (input?.value || '').trim();
+    if (!token) { toast(t('account.devin_token_required'), 'err'); return; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('account.devin_validating');
+    try {
+      await api('/api/devin/signin/token', 'POST', { token });
+      const st = await devinSignInPoll();
+      if (input) input.value = '';
+      await devinAfterSignedIn(st);
+    } catch (err) {
+      toast(t('account.devin_signin_failed', { error: err.message }), 'err');
+      await refreshDevinStatus();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t('account.devin_use_token');
+    }
+  };
+  $('#btn-devin-signout').onclick = async () => {
+    try {
+      await api('/api/devin/signout', 'POST', {});
+      toast(t('account.devin_removed'));
+      await refreshDevinStatus();
+      loadAll(true);
+    } catch (err) { toast(t('account.signout_failed', { error: err.message }), 'err'); }
+  };
+  $('#btn-devin-models').onclick = async (e) => {
+    if (!state.config) { toast(t('account.offline_models'), 'err'); return; }
+    let pi = state.config.providers.findIndex((p) => p.api === 'devin');
+    if (pi < 0) {
+      addProviderPreset('devin');
       pi = state.config.providers.length - 1;
     }
     await fetchModelsForProvider(pi, e.currentTarget);

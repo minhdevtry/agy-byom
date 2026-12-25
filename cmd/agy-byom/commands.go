@@ -249,7 +249,7 @@ func cmdAddProvider(args []string) error {
 	presetFlag := fs.String("preset", "", "Provider preset (for example: anthropic, openai, nvidia, mistral, ollama)")
 	idFlag := fs.String("id", "", "Provider ID")
 	nameFlag := fs.String("name", "", "Display name")
-	apiFlag := fs.String("api", "", "API dialect: anthropic-messages | openai-compatible | openai-responses | kiro")
+	apiFlag := fs.String("api", "", "API dialect: anthropic-messages | openai-compatible | openai-responses | kiro | devin")
 	authFlag := fs.String("auth", "", "Auth type: apiKey | bearer | none | chatgpt-oauth")
 	baseURLFlag := fs.String("base-url", "", "Provider base URL")
 	accountIDFlag := fs.String("account-id", "", "Provider account ID (required for Workers AI)")

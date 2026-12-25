@@ -31,6 +31,7 @@ type Server struct {
 	catalogFetches catalogFetchLog
 	siwc           *auth.SIWCManager
 	kiroSignIn     *auth.KiroSignIn
+	devinSignIn    *auth.DevinSignIn
 	kiroUsage      struct {
 		sync.Mutex
 		at   time.Time
@@ -131,6 +132,9 @@ func New(store *config.Store, tel *telemetry.Store) *Server {
 	}
 	auth.SetKiroAccountPath(filepath.Join(filepath.Dir(store.Path()), "kiro", "kiro-auth-token.json"))
 	s.kiroSignIn = auth.NewKiroSignIn()
+	auth.SetDevinTransport(s.httpClient.Transport)
+	auth.SetDevinAccountPath(filepath.Join(filepath.Dir(store.Path()), "devin", "devin-auth-token.json"))
+	s.devinSignIn = auth.NewDevinSignIn(s.devinValidateToken)
 
 	s.registerRoutes()
 	if updateCheckAutoStartEnabled() {
@@ -295,6 +299,11 @@ func (s *Server) registerRoutes() {
 		}
 	}))
 	s.mux.HandleFunc("/api/v1/kiro/signout", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleKiroSignOut)))
+	s.mux.HandleFunc("/api/v1/devin/signin", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleDevinSignInStart)))
+	s.mux.HandleFunc("/api/v1/devin/signin/status", s.protectAdminAPI(requireMethod(http.MethodGet, s.handleDevinSignInStatus)))
+	s.mux.HandleFunc("/api/v1/devin/signin/cancel", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleDevinSignInCancel)))
+	s.mux.HandleFunc("/api/v1/devin/signin/token", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleDevinSignInToken)))
+	s.mux.HandleFunc("/api/v1/devin/signout", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleDevinSignOut)))
 	s.mux.HandleFunc("/api/v1/antigravity/sync", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleAntigravitySync)))
 	s.mux.HandleFunc("/api/v1/events", s.protectAdminAPI(requireMethod(http.MethodGet, s.handleLiveEvents)))
 	s.mux.HandleFunc("/api/v1/metrics/reset", s.protectAdminAPI(requireMethod(http.MethodPost, s.handleResetMetrics)))

@@ -48,6 +48,7 @@ func ProviderPresets() map[string]PresetDefinition {
 		"llamacpp":         providerPreset("llamacpp", "llama.cpp (Local)", "openai-compatible", "none", "http://127.0.0.1:8080/v1", "local-model", false, 128000, 16384),
 		"chatgpt":          providerPreset("chatgpt", "ChatGPT Subscription", "openai-responses", "chatgpt-oauth", "https://api.openai.com/v1", "gpt-5.4", true, 400000, 128000, "text", "image"),
 		"kiro":             providerPreset("kiro", "Kiro", "kiro", "none", "https://kiro.dev", "auto", true, 200000, 64000, "text", "image"),
+		"devin":            devinPreset(),
 		"nvidia":           providerPreset("nvidia", "NVIDIA NIM", "openai-compatible", "bearer", "https://integrate.api.nvidia.com/v1", "", false, 0, 0),
 		"mistral":          providerPreset("mistral", "Mistral", "openai-compatible", "bearer", "https://api.mistral.ai/v1", "", false, 0, 0),
 		"codestral":        providerPreset("codestral", "Codestral", "openai-compatible", "bearer", "https://codestral.mistral.ai/v1", "", false, 0, 0),
@@ -83,5 +84,46 @@ func DefaultLocalRuntimes() []LocalRuntime {
 		{ID: "localai", Name: "LocalAI (Local)", BaseURL: "http://127.0.0.1:8081/v1", API: "openai-compatible"},
 		{ID: "litellm", Name: "LiteLLM (Local)", BaseURL: "http://127.0.0.1:4000/v1", API: "openai-compatible"},
 		{ID: "gpt4all", Name: "GPT4All (Local)", BaseURL: "http://127.0.0.1:2242/v1", API: "openai-compatible"},
+	}
+}
+
+// devinPreset describes the Cognition Devin (SWE) provider. There is no public
+// model listing endpoint on the inference path, so the catalog mirrors what
+// the first-party clients expose: SWE-2.1 as one effort-scalable entry (the
+// Antigravity thinking slider selects low..max), the lightning speed variant,
+// and the legacy swe-2-medium. IDs are the upstream chat_model_uid values;
+// the dialect rewrites the bare swe-2-1 uid by reasoning effort.
+func devinPreset() PresetDefinition {
+	thinking := ThinkingConfig{Mode: "anthropic-adaptive", Efforts: []string{"low", "medium", "high", "xhigh", "max"}, DefaultLevel: "high"}
+	mk := func(id, alias, name string, efforts bool) ModelConfig {
+		m := ModelConfig{
+			ID:            id,
+			Alias:         alias,
+			Name:          name,
+			Enabled:       true,
+			Inputs:        []string{"text", "image"},
+			Reasoning:     true,
+			Thinking:      thinking,
+			ContextWindow: 262144,
+			MaxTokens:     65536,
+			DefaultMaxOut: 16384,
+			SupportsTools: true,
+		}
+		if !efforts {
+			m.Thinking = ThinkingConfig{Mode: "anthropic-adaptive", Efforts: []string{"low", "medium", "high"}, DefaultLevel: "high"}
+		}
+		return m
+	}
+	return PresetDefinition{
+		ID:       "devin",
+		Name:     "Devin (Cognition SWE)",
+		API:      "devin",
+		AuthType: "none",
+		BaseURL:  "https://devin.ai",
+		DefaultModels: []ModelConfig{
+			mk("swe-2-1", "swe-2.1", "SWE 2.1", true),
+			mk("swe-2-1-lightning", "swe-2.1-lightning", "SWE 2.1 Lightning", false),
+			mk("swe-2-medium", "swe-2-medium", "SWE 2 Medium", false),
+		},
 	}
 }

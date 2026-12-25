@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Mang model của riêng bạn vào Google Antigravity.</strong><br />
-  Dùng <strong>tài khoản ChatGPT</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>Anthropic</strong>, mọi <strong>API tương thích OpenAI hay Anthropic</strong>, <strong>Ollama</strong> và <strong>LM Studio</strong> ngay trong danh sách model, Orchestrator, Executor và <code>/swarm</code> của <strong>Google Antigravity</strong>, trên App, IDE và CLI.
+  Dùng <strong>tài khoản ChatGPT</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>Devin (Cognition SWE)</strong>, <strong>Anthropic</strong>, mọi <strong>API tương thích OpenAI hay Anthropic</strong>, <strong>Ollama</strong> và <strong>LM Studio</strong> ngay trong danh sách model, Orchestrator, Executor và <code>/swarm</code> của <strong>Google Antigravity</strong>, trên App, IDE và CLI.
 </p>
 
 <p align="center">
@@ -93,7 +93,7 @@ Tải bản phát hành cho đúng hệ điều hành, **kiểm SHA-256**, cài 
 | **Cài đặt** | Kiểm tra checksum và giữ cấu hình khi cập nhật. Báo cáo chẩn đoán không tự gửi đi. |
 | **Sống sót qua các bản cập nhật Antigravity** | Không patch `Antigravity.app`, `app.asar` hay `language_server`: chỉ là shell hook và sidecar plugin chính thức, nên chữ ký code và trình tự cập nhật vẫn chạy bình thường. |
 | **Request gốc** | Gateway có thể chuyển request gốc tới Google kèm header xác thực của client. |
-| **Nhiều provider, giao thức thật** | Anthropic Messages (prompt-cache), OpenAI Chat Completions và Responses, nhóm nhiều tài khoản ChatGPT, Kiro, Gemini và runtime cục bộ như Ollama. |
+| **Nhiều provider, giao thức thật** | Anthropic Messages (prompt-cache), OpenAI Chat Completions và Responses, nhóm nhiều tài khoản ChatGPT, Kiro, Devin (Cognition SWE), Gemini và runtime cục bộ như Ollama. |
 | **Mở khóa Orchestrator và `/swarm`, kể cả tài khoản free** | Thêm một Orchestrator chạy bằng model của chính bạn, nên Orchestrator và `/swarm` chạy mà không tốn quota model của Google. [Cách bật](#mở-khóa-orchestrator-và-swarm) |
 | **Biết chỗ nào đang hỏng** | `verify` kiểm cả chuỗi điền danh sách model, cho App lẫn CLI; `fix` và `report` lo phần còn lại. |
 | **Cộng đồng đóng góp ngày càng đông** | Xem [những người đóng góp](#người-đóng-góp) bên dưới. |
@@ -296,6 +296,7 @@ Gateway không cần lấy thông tin đăng nhập từ kho tài khoản Google
 - **Mọi giao thức provider:** Anthropic Messages, OpenAI Chat Completions và OpenAI Responses, có prompt-cache breakpoint và hỗ trợ thinking.
 - **Nhóm nhiều tài khoản ChatGPT** (Free, Plus, Pro): xoay vòng, tự cooldown khi gặp 429, thanh quota trực tiếp từng tài khoản.
 - **Kiro subscription:** đăng nhập qua trình duyệt hoặc dùng lại phiên có sẵn, xem credit trực tiếp.
+- **Devin (Cognition SWE):** tự phát hiện phiên Devin Desktop/CLI chỉ với một click, thanh trượt reasoning 5 mức trên SWE-2.1.
 - **Orchestrator + Executor + `/swarm`:** trộn model của bạn với model gốc; bộ nhớ replay phía server tránh lỗi `INVALID_THOUGHT_SIGNATURE` giữa các model.
 - **Định tuyến subagent tùy chọn** cho 9 chế độ subagent, và mức thinking `max` / `ultra`.
 - **LLM cục bộ:** tự dò Ollama, LM Studio, vLLM và llama.cpp; test tool-call thật; MCP telemetry chỉ đọc.
@@ -382,6 +383,7 @@ Cài đặt và cập nhật dùng chung một lệnh: xem [Cài đặt chỉ m�
 3. **Kết nối model** ở tab **Connect**:
    - **ChatGPT (Free, Plus, Pro):** **+ Add account** (hoặc **Import `~/.codex`**) → **Fetch & add models**. Thêm nhiều tài khoản để **tự xoay vòng**; **Usage** hiện quota trực tiếp của từng tài khoản.
    - **Kiro:** **+ Sign in to Kiro** (Google, GitHub, AWS Builder ID hoặc IAM Identity Center), dùng lại phiên `kiro-cli` / Kiro IDE, hoặc dán key `ksk_…`, rồi **Fetch models**. Thẻ hiện gói đăng ký và **credit đã dùng trực tiếp**.
+   - **Devin:** **Detect & sign in** nhận phiên mà Devin Desktop hoặc Devin CLI đang giữ (xác thực với upstream, đọc lại trực tiếp nên xoay token tự động cập nhật), hoặc dán token `devin-session-token$…` cho máy headless, rồi **Fetch models**. `SWE 2.1` có thanh trượt reasoning 5 mức (`low`→`max`) điều khiển đúng effort upstream; `SWE 2.1 Lightning` là bản serve tốc độ, `SWE 2 Medium` là thế hệ trước.
    - **Mọi API provider:** chọn preset (Anthropic, OpenAI, OpenRouter, DeepSeek, Gemini, Groq và [nhiều nữa](#dùng-cli)), nhập API key (và Base URL nếu là endpoint riêng), rồi **Fetch models** và **Test** / **Test tools**.
    - **Runtime cục bộ:** **Detect local** tìm **Ollama, LM Studio, vLLM và llama.cpp** đang chạy trên máy.
 4. **Save & Apply, rồi tải lại Antigravity.** Thoát hẳn và mở lại để danh sách model nhận model mới; chỉ reload cửa sổ là chưa đủ.
@@ -403,7 +405,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-Chạy `agy-byom presets --json` để xem đầy đủ các preset được hỗ trợ: Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode và Workers AI (dùng `--model` nếu preset chưa có model mặc định, và `--account-id` cho Workers AI).
+Chạy `agy-byom presets --json` để xem đầy đủ các preset được hỗ trợ: Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Devin, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode và Workers AI (dùng `--model` nếu preset chưa có model mặc định, và `--account-id` cho Workers AI).
 
 ## Proxy cho kết nối ra ngoài (tùy chọn)
 
