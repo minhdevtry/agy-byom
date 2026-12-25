@@ -692,3 +692,47 @@ func TestShutdownEventNameAndGatewayLogPath(t *testing.T) {
 		t.Fatalf("WindowsGatewayLogPath() = %q, want %q", got, want)
 	}
 }
+
+func TestInstallAndRestartWindowsStartupWaitForGateway(t *testing.T) {
+	home := t.TempDir()
+	setServiceTestHome(t, home)
+	t.Setenv("APPDATA", filepath.Join(home, "AppData"))
+	regVal := mockWindowsRunKey(t, "")
+
+	origStop := stopWindowsServeProcesses
+	stopWindowsServeProcesses = func(int) error { return nil }
+	t.Cleanup(func() { stopWindowsServeProcesses = origStop })
+
+	var events []string
+	origStart := startHiddenServiceCmd
+	startHiddenServiceCmd = func(name string, args ...string) error {
+		events = append(events, "start")
+		return nil
+	}
+	t.Cleanup(func() { startHiddenServiceCmd = origStart })
+
+	origWait := waitForWindowsGateway
+	waitForWindowsGateway = func() {
+		events = append(events, "wait")
+	}
+	t.Cleanup(func() { waitForWindowsGateway = origWait })
+
+	if _, err := installWindowsStartup(`C:\bin\agy-byom.exe`); err != nil {
+		t.Fatalf("installWindowsStartup: %v", err)
+	}
+	if !reflect.DeepEqual(events, []string{"start", "wait"}) {
+		t.Fatalf("install events = %v, want [start wait]", events)
+	}
+	if *regVal == "" {
+		t.Fatal("expected Run key to be written")
+	}
+
+	events = nil
+	ok, err := restartWindowsStartup()
+	if err != nil || !ok {
+		t.Fatalf("restartWindowsStartup = (%v, %v), want (true, nil)", ok, err)
+	}
+	if !reflect.DeepEqual(events, []string{"start", "wait"}) {
+		t.Fatalf("restart events = %v, want [start wait]", events)
+	}
+}

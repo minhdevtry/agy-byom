@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"testing"
+	"time"
 
 	"agy-byom/internal/config"
 )
@@ -235,6 +237,29 @@ func restartLaunchAgent() (bool, error) {
 	)
 }
 
+var waitForWindowsGateway = waitForWindowsGatewayReady
+
+func init() {
+	if testing.Testing() {
+		waitForWindowsGateway = func() {}
+	}
+}
+
+func waitForWindowsGatewayReady() {
+	cfg := config.DefaultConfig()
+	if store, err := config.NewStore(""); err == nil {
+		cfg = store.Get()
+	}
+	base := EndpointBase(cfg)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if gatewayAnswers(base) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func restartWindowsStartup() (bool, error) {
 	cmdLine, err := readWindowsRunKey()
 	if err != nil {
@@ -255,6 +280,7 @@ func restartWindowsStartup() (bool, error) {
 	if err := startHiddenServiceCmd(parts[0], parts[1:]...); err != nil {
 		return false, fmt.Errorf("relaunch Windows gateway (%s): %w", parts[0], err)
 	}
+	waitForWindowsGateway()
 	return true, nil
 }
 
@@ -789,6 +815,7 @@ func installWindowsStartup(absBin string) (string, error) {
 	if err := startHiddenServiceCmd(absBin, args...); err != nil {
 		return "", fmt.Errorf("registered autostart at HKCU\\%s\\%s, but failed to start gateway: %w", windowsRunKeyPath, windowsRunValueName, err)
 	}
+	waitForWindowsGateway()
 	return fmt.Sprintf("Installed and started Windows autostart entry HKCU\\%s\\%s (command: %s)", windowsRunKeyPath, windowsRunValueName, cmdLine), nil
 }
 

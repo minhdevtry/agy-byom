@@ -331,10 +331,19 @@ func pendingAntigravityItems(cfg config.Config) int {
 	if hookPending(st) {
 		n++
 	}
+	if windowsUserEnvPending(runtime.GOOS, os.Getenv("AGY_BYOM_NO_USER_ENV"), st) {
+		n++
+	}
 	if ideSyncPending(cfg, st.IDE) {
 		n++
 	}
 	return n
+}
+
+// windowsUserEnvPending reports whether Windows is missing the gateway URL in
+// HKCU\Environment (unless the user opted out via AGY_BYOM_NO_USER_ENV=1).
+func windowsUserEnvPending(goos, noUserEnv string, st antigravity.SyncStatus) bool {
+	return goos == "windows" && noUserEnv != "1" && !st.DesktopHook.UserEnv
 }
 
 // hookPending reports whether the shell hook is still missing. A hook whose

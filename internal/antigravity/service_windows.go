@@ -18,6 +18,7 @@ import (
 const (
 	winDetachedProcess         = 0x00000008
 	winCreateNewProcessGroup   = 0x00000200
+	winCreateBreakawayFromJob  = 0x01000000
 	winEventModifyState        = 0x0002
 	winProcessQueryLimitedInfo = 0x1000
 	winProcessCmdLineInfo      = 60
@@ -414,10 +415,22 @@ func isWindowsProcessAlive(pid int) bool {
 }
 
 func startHiddenServiceCmdPlatform(name string, args ...string) error {
+	baseFlags := uint32(winCreateNoWindow | winDetachedProcess | winCreateNewProcessGroup)
+	// Try breaking away from any parent Job Object (e.g. shells with KillOnJobClose)
+	// so the gateway survives when the installer command exits. Fall back cleanly
+	// if the job forbids breakaway (ERROR_ACCESS_DENIED).
 	cmd := exec.Command(name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
-		CreationFlags: winCreateNoWindow | winDetachedProcess | winCreateNewProcessGroup,
+		CreationFlags: baseFlags | winCreateBreakawayFromJob,
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err == nil {
+		return nil
+	}
+	fallback := exec.Command(name, args...)
+	fallback.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: baseFlags,
+	}
+	return fallback.Start()
 }
