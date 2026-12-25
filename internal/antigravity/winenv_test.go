@@ -1,7 +1,9 @@
 package antigravity
 
 import (
+	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -62,11 +64,142 @@ func TestPlanWinEnvRemoveTakesOnlyOwnValues(t *testing.T) {
 	}
 }
 
-func TestWinEnvScriptQuotesAndDeletes(t *testing.T) {
-	got := winEnvScript([]winEnvChange{{"CLOUD_CODE_URL", "http://x/'y"}, {Name: "GEMINI_API_KEY"}})
-	want := "$ErrorActionPreference='Stop'; [Environment]::SetEnvironmentVariable('CLOUD_CODE_URL', 'http://x/''y', 'User'); [Environment]::SetEnvironmentVariable('GEMINI_API_KEY', $null, 'User')"
-	if got != want {
-		t.Fatalf("got  %s\nwant %s", got, want)
+func TestAppendPathEntry(t *testing.T) {
+	cases := []struct {
+		name      string
+		cur       string
+		dir       string
+		wantNext  string
+		wantAdded bool
+	}{
+		{"empty path", "", `C:\Users\me\bin`, `C:\Users\me\bin`, true},
+		{"only semicolons", ";;;", `C:\Users\me\bin`, `C:\Users\me\bin`, true},
+		{"append to existing", `C:\a;C:\b`, `C:\Users\me\bin`, `C:\a;C:\b;C:\Users\me\bin`, true},
+		{"no duplicate semicolon on trailing", `C:\a;C:\b;`, `C:\Users\me\bin`, `C:\a;C:\b;C:\Users\me\bin`, true},
+		{"case-insensitive match", `C:\a;c:\users\me\bin`, `C:\Users\me\bin`, `C:\a;c:\users\me\bin`, false},
+		{"trailing slash match", `C:\a;C:\Users\me\bin\`, `C:\Users\me\bin`, `C:\a;C:\Users\me\bin\`, false},
+		{"empty dir is no-op", `C:\a`, "", `C:\a`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, added := appendPathEntry(tc.cur, tc.dir)
+			if added != tc.wantAdded || got != tc.wantNext {
+				t.Fatalf("appendPathEntry(%q, %q) = (%q, %v), want (%q, %v)", tc.cur, tc.dir, got, added, tc.wantNext, tc.wantAdded)
+			}
+		})
+	}
+}
+
+func TestEnsureWindowsUserPath(t *testing.T) {
+	user := map[string]string{"Path": `C:\Windows\System32`}
+	writes := fakeWinEnv(t, user)
+
+	added, err := EnsureWindowsUserPath(`C:\Users\me\.local\bin`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if added || *writes != 0 {
+			t.Fatalf("non-Windows must be no-op: added=%v writes=%d", added, *writes)
+		}
+		return
+	}
+	if !added || *writes != 1 || user["Path"] != `C:\Windows\System32;C:\Users\me\.local\bin` {
+		t.Fatalf("first call: added=%v writes=%d Path=%q", added, *writes, user["Path"])
+	}
+	// Idempotent case-insensitive check.
+	added2, err := EnsureWindowsUserPath(`c:\users\me\.local\bin\`)
+	if err != nil || added2 || *writes != 1 {
+		t.Fatalf("second call must be no-op: added=%v writes=%d err=%v", added2, *writes, err)
+	}
+}
+
+func TestPlanWinEnvInstallWithBundle(t *testing.T) {
+	const bundle = `C:\Users\me\.config\agy-byom\certs\ca-bundle.pem`
+	t.Run("sets SSL_CERT_FILE and owner mark when unset", func(t *testing.T) {
+		changes, kept := planWinEnvInstallWithBundle(map[string]string{}, map[string]string{}, testBase, bundle)
+		want := []winEnvChange{
+			{"CLOUD_CODE_URL", testBase}, {"GOOGLE_GEMINI_BASE_URL", testBase}, {"AICODE_ENDPOINT_URL", testBase},
+			{"GEMINI_API_KEY", winEnvLocalKey}, {winEnvOwnerVar, testBase},
+			{winEnvSSLVar, bundle}, {winEnvSSLOwnerVar, bundle},
+		}
+		if !reflect.DeepEqual(changes, want) || kept != nil {
+			t.Fatalf("changes=%v kept=%v", changes, kept)
+		}
+	})
+	t.Run("preserves user override", func(t *testing.T) {
+		user := map[string]string{winEnvSSLVar: `C:\corp\ca.pem`}
+		changes, kept := planWinEnvInstallWithBundle(user, map[string]string{}, testBase, bundle)
+		for _, c := range changes {
+			if c.Name == winEnvSSLVar || c.Name == winEnvSSLOwnerVar {
+				t.Fatalf("must not overwrite user SSL_CERT_FILE: %v", changes)
+			}
+		}
+		if !reflect.DeepEqual(kept, []string{winEnvSSLVar}) {
+			t.Fatalf("kept=%v, want [%s]", kept, winEnvSSLVar)
+		}
+	})
+	t.Run("preserves machine override", func(t *testing.T) {
+		machine := map[string]string{winEnvSSLVar: `C:\corp\machine-ca.pem`}
+		_, kept := planWinEnvInstallWithBundle(map[string]string{}, machine, testBase, bundle)
+		if !reflect.DeepEqual(kept, []string{winEnvSSLVar}) {
+			t.Fatalf("kept=%v, want [%s]", kept, winEnvSSLVar)
+		}
+	})
+	t.Run("remove deletes only owned SSL_CERT_FILE", func(t *testing.T) {
+		owned := map[string]string{
+			winEnvSSLVar:      bundle,
+			winEnvSSLOwnerVar: bundle,
+		}
+		got := planWinEnvRemove(owned, "")
+		want := []winEnvChange{{Name: winEnvSSLVar}, {Name: winEnvSSLOwnerVar}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+
+		userChanged := map[string]string{
+			winEnvSSLVar:      `C:\corp\ca.pem`,
+			winEnvSSLOwnerVar: bundle,
+		}
+		got2 := planWinEnvRemove(userChanged, "")
+		want2 := []winEnvChange{{Name: winEnvSSLOwnerVar}}
+		if !reflect.DeepEqual(got2, want2) {
+			t.Fatalf("user-changed SSL_CERT_FILE must be kept: got %v, want %v", got2, want2)
+		}
+	})
+}
+
+func TestClaimWinEnvWithBundleAndOptOut(t *testing.T) {
+	const bundle = `C:\Users\me\.config\agy-byom\certs\ca-bundle.pem`
+	user := map[string]string{}
+	fakeWinEnv(t, user)
+
+	cfg := config.DefaultConfig()
+	release, err := claimWinEnvWithBundle(cfg, bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user[winEnvSSLVar] != bundle || user[winEnvSSLOwnerVar] != bundle {
+		t.Fatalf("expected SSL_CERT_FILE and owner var set: %v", user)
+	}
+	release()
+	if len(user) != 0 {
+		t.Fatalf("release must clean all owned vars: %v", user)
+	}
+
+	t.Setenv("AGY_BYOM_NO_USER_ENV", "1")
+	if _, err := claimWinEnvWithBundle(cfg, bundle); err != nil || len(user) != 0 {
+		t.Fatalf("opt-out must leave user env empty: %v %v", user, err)
+	}
+}
+
+func TestSyncWindowsUserEnvReturnsWriteError(t *testing.T) {
+	user := map[string]string{"CLOUD_CODE_URL": testBase, winEnvOwnerVar: testBase}
+	fakeWinEnv(t, user)
+	writeWinEnv = func([]winEnvChange) error { return errors.New("access denied") }
+
+	if _, err := syncWindowsUserEnv("", false); err == nil {
+		t.Fatal("expected write error to propagate")
 	}
 }
 

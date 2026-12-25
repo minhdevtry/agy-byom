@@ -326,6 +326,23 @@ func TestWindowsLaunchScriptCRLFAndASCII(t *testing.T) {
 	}
 }
 
+func TestWindowsLaunchScriptWithBundle(t *testing.T) {
+	bundle := `C:\Users\me\.config\agy-byom\certs\ca-bundle.pem`
+	script := windowsLaunchScriptWithBundle("http://127.0.0.1:24180", bundle)
+	if strings.Contains(strings.ReplaceAll(script, "\r\n", ""), "\n") {
+		t.Fatalf("launch script has a bare LF line ending:\n%q", script)
+	}
+	for i := 0; i < len(script); i++ {
+		if script[i] > 127 {
+			t.Fatalf("launch script contains non-ASCII byte 0x%02x at %d", script[i], i)
+		}
+	}
+	wantLine := `if "%SSL_CERT_FILE%"=="" set "SSL_CERT_FILE=` + bundle + `"`
+	if !strings.Contains(script, wantLine) {
+		t.Fatalf("launch script missing guarded SSL_CERT_FILE line %q:\n%s", wantLine, script)
+	}
+}
+
 // --- real-shell coverage: zsh RC delivery, ZDOTDIR, space-in-path ---
 
 // installHookAt installs the hook with env.sh under dir (which may contain
