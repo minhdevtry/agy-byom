@@ -105,18 +105,18 @@ func TestSyncWindowsUserEnvRoundTrip(t *testing.T) {
 	user := map[string]string{"PATH": `C:\x`}
 	writes := fakeWinEnv(t, user)
 
-	if _, err := syncWindowsUserEnv(testBase, true); err != nil {
+	if _, err := syncWindowsUserEnv(testBase, "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !windowsUserEnvActive() || user["GEMINI_API_KEY"] != winEnvLocalKey {
 		t.Fatalf("after install: %v", user)
 	}
-	if _, err := syncWindowsUserEnv(testBase, true); err != nil || *writes != 1 {
+	if _, err := syncWindowsUserEnv(testBase, "", true); err != nil || *writes != 1 {
 		t.Fatalf("a second sync must not write again: writes=%d err=%v", *writes, err)
 	}
 
 	t.Setenv("AGY_BYOM_NO_USER_ENV", "1")
-	if _, err := syncWindowsUserEnv(testBase, true); err != nil {
+	if _, err := syncWindowsUserEnv(testBase, "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(user, map[string]string{"PATH": `C:\x`}) || windowsUserEnvActive() {
@@ -135,14 +135,20 @@ func TestClaimWinEnvFollowsTheGatewayLifetime(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.Antigravity.UnlockOrchestrator = true
-	release, err := claimWinEnv(cfg)
+	release, err := claimWinEnv(cfg, `C:\Users\test\AppData\Roaming\agy-byom\certs\ca-bundle.pem`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if user["CLOUD_CODE_URL"] != EndpointBase(cfg) || !windowsUserEnvActive() {
 		t.Fatalf("a running gateway must claim the user environment: %v", user)
 	}
+	if user[winEnvSSLCertVar] != `C:\Users\test\AppData\Roaming\agy-byom\certs\ca-bundle.pem` {
+		t.Fatalf("SSL_CERT_FILE must be set to bundlePath: %v", user)
+	}
 	release()
+	if user[winEnvSSLCertVar] != "" || user[winEnvSSLCertOwnerVar] != "" {
+		t.Fatalf("release must remove owned SSL_CERT_FILE: %v", user)
+	}
 	if len(user) != 0 {
 		t.Fatalf("a clean stop must leave nothing, so Antigravity falls back to Google: %v", user)
 	}
@@ -151,7 +157,7 @@ func TestClaimWinEnvFollowsTheGatewayLifetime(t *testing.T) {
 	// its environment only at start, so one opened now must already ask the
 	// gateway, or models added later stay hidden until it is reopened.
 	cfg.Antigravity.UnlockOrchestrator = false
-	release, err = claimWinEnv(cfg)
+	release, err = claimWinEnv(cfg, "")
 	if err != nil || user["CLOUD_CODE_URL"] != EndpointBase(cfg) {
 		t.Fatalf("a running gateway must claim the user environment before the first model: %v %v", user, err)
 	}
@@ -161,8 +167,22 @@ func TestClaimWinEnvFollowsTheGatewayLifetime(t *testing.T) {
 	}
 
 	t.Setenv("AGY_BYOM_NO_USER_ENV", "1")
-	if _, err := claimWinEnv(cfg); err != nil || len(user) != 0 {
+	if _, err := claimWinEnv(cfg, ""); err != nil || len(user) != 0 {
 		t.Fatalf("the opt-out must keep the user environment untouched: %v %v", user, err)
+	}
+}
+
+func TestPlanWinEnvInstallWithBundleKeepsCustomSSLCertFile(t *testing.T) {
+	const bundle = `C:\Users\test\AppData\Roaming\agy-byom\certs\ca-bundle.pem`
+	user := map[string]string{winEnvSSLCertVar: `C:\custom\ca.pem`}
+	changes, kept := planWinEnvInstallWithBundle(user, nil, testBase, bundle)
+	for _, c := range changes {
+		if c.Name == winEnvSSLCertVar || c.Name == winEnvSSLCertOwnerVar {
+			t.Fatalf("must not overwrite user SSL_CERT_FILE: %v", changes)
+		}
+	}
+	if !reflect.DeepEqual(kept, []string{winEnvSSLCertVar}) {
+		t.Fatalf("kept=%v, want [%s]", kept, winEnvSSLCertVar)
 	}
 }
 

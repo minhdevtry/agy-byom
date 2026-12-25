@@ -301,7 +301,7 @@ func TestInstallDesktopHookIPv6AndFishSyntax(t *testing.T) {
 // line endings and an ASCII REM line; an LF file with a UTF-8 em dash makes
 // cmd.exe misparse the REM line.
 func TestWindowsLaunchScriptCRLFAndASCII(t *testing.T) {
-	script := windowsLaunchScript("http://127.0.0.1:24180")
+	script := windowsLaunchScript("http://127.0.0.1:24180", `C:\Users\test\AppData\Roaming\agy-byom\certs\ca-bundle.pem`)
 	if strings.Contains(script, "—") {
 		t.Fatalf("launch script contains a non-ASCII dash:\n%q", script)
 	}

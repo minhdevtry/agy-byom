@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"testing"
 	"time"
 )
 
@@ -231,6 +232,20 @@ func leafValid(certPath, keyPath string, caCert *x509.Certificate) bool {
 	return err == nil
 }
 
+var readWindowsSystemCABundle = defaultReadWindowsSystemCABundle
+
+func defaultReadWindowsSystemCABundle() []byte {
+	if runtime.GOOS != "windows" || testing.Testing() {
+		return nil
+	}
+	const script = `$ErrorActionPreference='Stop'; $seen=[System.Collections.Generic.HashSet[string]]::new(); foreach($loc in 'LocalMachine','CurrentUser'){ $s=New-Object System.Security.Cryptography.X509Certificates.X509Store('Root',$loc); $s.Open('ReadOnly'); try{ foreach($c in $s.Certificates){ if($seen.Add($c.Thumbprint)){ $b=[Convert]::ToBase64String($c.RawData,'InsertLineBreaks'); Write-Output ('-----BEGIN CERTIFICATE-----' + [Environment]::NewLine + $b + [Environment]::NewLine + '-----END CERTIFICATE-----') } } }finally{ $s.Close() } }`
+	out, err := runHiddenCmd("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+	if err != nil || len(bytes.TrimSpace(out)) == 0 {
+		return nil
+	}
+	return out
+}
+
 func readSystemCABundle(excludePath string) []byte {
 	var candidates []string
 	if envPath := os.Getenv("SSL_CERT_FILE"); envPath != "" && envPath != excludePath {
@@ -244,6 +259,9 @@ func readSystemCABundle(excludePath string) []byte {
 		if raw, err := os.ReadFile(p); err == nil && len(raw) > 0 {
 			return raw
 		}
+	}
+	if runtime.GOOS == "windows" {
+		return readWindowsSystemCABundle()
 	}
 	return nil
 }
