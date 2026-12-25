@@ -1711,6 +1711,7 @@
             <option value="openrouter">OpenRouter (openrouter.ai/api/v1)</option>
             <option value="aimlapi">AI/ML API (api.aimlapi.com/v1)</option>
             <option value="undersky">UnderSky (api.undersky.ai/v1)</option>
+            <option value="bf16">bf16.ai (api.bf16.ai/v1)</option>
             <option value="deepseek">DeepSeek (api.deepseek.com/v1)</option>
             <option value="groq">Groq (api.groq.com/openai/v1)</option>
             <option value="together">Together AI</option>
@@ -7366,6 +7367,7 @@ function addProviderPreset(kind) {
     'openai-responses': { id: 'openai-resp-' + n, name: 'OpenAI Responses ' + n, api: 'openai-responses', auth: 'bearer', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.4' },
     aimlapi: { id: 'aimlapi-' + n, name: 'AI/ML API ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.aimlapi.com/v1', model: 'anthropic/claude-sonnet-4.6', reasoning: true, contextWindow: 200000, maxTokens: 64000 },
     undersky: { id: 'undersky-' + n, name: 'UnderSky ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.undersky.ai/v1', model: 'gemini-4-neon', reasoning: true, contextWindow: 1048576, maxTokens: 65536 },
+    bf16: { id: 'bf16-' + n, name: 'bf16.ai ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.bf16.ai/v1', model: 'deepseek/deepseek-v4.1-flash-uncensored', reasoning: true, contextWindow: 1048576, maxTokens: 131072 },
     openrouter: { id: 'openrouter-' + n, name: 'OpenRouter ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-sonnet-4.5' },
     deepseek: { id: 'deepseek-' + n, name: 'DeepSeek ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
     groq: { id: 'groq-' + n, name: 'Groq ' + n, api: 'openai-compatible', auth: 'bearer', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
