@@ -40,7 +40,7 @@ func TestMartLLMPresetSendsKeyOnlyToExactHost(t *testing.T) {
 	if p.API != "openai-compatible" || p.AuthType != "bearer" {
 		t.Fatalf("unexpected api/auth: %q/%q", p.API, p.AuthType)
 	}
-	if len(p.Models) != 1 || p.Models[0].ID != "anthropic/claude-sonnet-5.5" || !p.Models[0].SupportsTools {
+	if len(p.Models) != 1 || p.Models[0].ID != "deepseek/deepseek-v4.1-flash" || !p.Models[0].SupportsTools {
 		t.Fatalf("unexpected default model: %+v", p.Models)
 	}
 

@@ -7,7 +7,7 @@ All notable changes to **agy-byom** are documented here. Format follows
 ## [Unreleased]
 
 ### Added
-- **MartLLM provider preset** (`--preset martllm`, and in BYOM Studio's Add API provider list): OpenAI-compatible gateway at `https://api.martllm.com/v1` with bearer auth and `anthropic/claude-sonnet-5.5` as the default model; Fetch models works without a key.
+- **MartLLM provider preset** (`--preset martllm`, and in BYOM Studio's Add API provider list): OpenAI-compatible gateway at `https://api.martllm.com/v1` with bearer auth and `deepseek/deepseek-v4.1-flash` as the default model; Fetch models works without a key.
 
 ## [1.5.13] - 2026-12-21
 
