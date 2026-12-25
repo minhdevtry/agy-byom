@@ -366,7 +366,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-运行 `agy-byom presets --json` 查看完整列表，包括 Anthropic、OpenAI、OpenRouter、AI/ML API、UnderSky、DeepSeek、Groq、Together、Fireworks、Gemini、Qwen/DashScope、Z.ai、Kimi、Kiro、Ollama、LM Studio、vLLM、llama.cpp、ChatGPT、NVIDIA、Mistral/Codestral、Cerebras、SambaNova、SiliconFlow、Novita、Hugging Face、xAI、MiniMax、OpenCode 和 Workers AI。预设没有默认模型时请提供 `--model`；Workers AI 还需提供 `--account-id`。
+运行 `agy-byom presets --json` 查看完整列表，包括 Anthropic、OpenAI、OpenRouter、AI/ML API、UnderSky、MartLLM、DeepSeek、Groq、Together、Fireworks、Gemini、Qwen/DashScope、Z.ai、Kimi、Kiro、Ollama、LM Studio、vLLM、llama.cpp、ChatGPT、NVIDIA、Mistral/Codestral、Cerebras、SambaNova、SiliconFlow、Novita、Hugging Face、xAI、MiniMax、OpenCode 和 Workers AI。预设没有默认模型时请提供 `--model`；Workers AI 还需提供 `--account-id`。
 
 ## 出站代理（可选）
 
