@@ -16,6 +16,7 @@ test: sync-plugin
 
 # Fast pre-commit gate: formatting, plugin sync, vet, JS/shell syntax.
 check:
+	@if ls *.ps1 >/dev/null 2>&1; then echo "error: .ps1 files are not allowed in repo root"; ls *.ps1; exit 1; fi
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	node scripts/build_studio.mjs --check
 	diff -ru --exclude=src plugin internal/plugin/dist

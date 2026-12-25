@@ -47,7 +47,7 @@ test('assetName rejects platforms with no published build', () => {
   assert.throws(() => assetName('linux', 'ia32'), /Unsupported/);
 });
 
-test('defaultBinDir follows get.sh and get.ps1', () => {
+test('defaultBinDir follows get.sh and get.cmd', () => {
   assert.equal(defaultBinDir('linux', {}, '/home/u'), path.join('/home/u', '.local', 'bin'));
   assert.equal(defaultBinDir('win32', { LOCALAPPDATA: 'C:\\L' }, 'C:\\U'), path.join('C:\\L', 'agy-byom', 'bin'));
   assert.equal(defaultBinDir('linux', { AGY_BYOM_BIN_DIR: '/opt/bin' }, '/home/u'), '/opt/bin');

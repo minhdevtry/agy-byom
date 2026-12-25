@@ -15,6 +15,7 @@ const HELP = `agy-byom installer (npm)
 
   npx -y agy-byom@latest install [--binary-only]   Download, verify and install agy-byom, then set up the service,
                                                     Antigravity integration and the BYOM Studio plugin
+                                                    (on Windows PowerShell, use npx.cmd instead of npx)
   agy-byom <command> ...                           Any other command runs the installed agy-byom binary
 
   --binary-only   Only download and verify the binary; skip the service, integration and plugin setup
