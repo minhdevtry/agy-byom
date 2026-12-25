@@ -21,10 +21,10 @@ const (
 )
 
 var (
-	user32Restart               = syscall.NewLazyDLL("user32.dll")
-	procEnumWindows             = user32Restart.NewProc("EnumWindows")
-	procGetWindowThreadProcID   = user32Restart.NewProc("GetWindowThreadProcessId")
-	procPostMessageW            = user32Restart.NewProc("PostMessageW")
+	user32Restart             = syscall.NewLazyDLL("user32.dll")
+	procEnumWindows           = user32Restart.NewProc("EnumWindows")
+	procGetWindowThreadProcID = user32Restart.NewProc("GetWindowThreadProcessId")
+	procPostMessageW          = user32Restart.NewProc("PostMessageW")
 )
 
 func platformRestartHost(base, _ string) restartHost {

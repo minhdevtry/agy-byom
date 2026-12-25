@@ -31,14 +31,14 @@ var (
 	kernel32DLL = syscall.NewLazyDLL("kernel32.dll")
 	ntdllDLL    = syscall.NewLazyDLL("ntdll.dll")
 
-	procRegCreateKeyExW          = advapi32DLL.NewProc("RegCreateKeyExW")
-	procRegSetValueExW           = advapi32DLL.NewProc("RegSetValueExW")
-	procRegDeleteValueW          = advapi32DLL.NewProc("RegDeleteValueW")
-	procCreateEventW             = kernel32DLL.NewProc("CreateEventW")
-	procOpenEventW               = kernel32DLL.NewProc("OpenEventW")
-	procSetEvent                 = kernel32DLL.NewProc("SetEvent")
-	procQueryFullProcessImageW   = kernel32DLL.NewProc("QueryFullProcessImageNameW")
-	procNtQueryInformationProc   = ntdllDLL.NewProc("NtQueryInformationProcess")
+	procRegCreateKeyExW        = advapi32DLL.NewProc("RegCreateKeyExW")
+	procRegSetValueExW         = advapi32DLL.NewProc("RegSetValueExW")
+	procRegDeleteValueW        = advapi32DLL.NewProc("RegDeleteValueW")
+	procCreateEventW           = kernel32DLL.NewProc("CreateEventW")
+	procOpenEventW             = kernel32DLL.NewProc("OpenEventW")
+	procSetEvent               = kernel32DLL.NewProc("SetEvent")
+	procQueryFullProcessImageW = kernel32DLL.NewProc("QueryFullProcessImageNameW")
+	procNtQueryInformationProc = ntdllDLL.NewProc("NtQueryInformationProcess")
 )
 
 type winUnicodeString struct {

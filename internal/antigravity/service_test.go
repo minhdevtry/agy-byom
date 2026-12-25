@@ -420,16 +420,16 @@ func TestRestartServiceMacOSLaunchAgent(t *testing.T) {
 
 func TestIsWindowsServeCommandLineSparesOtherSubcommands(t *testing.T) {
 	for cmdline, want := range map[string]bool{
-		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" serve`:                    true,
-		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" serve --supervise`:        true,
-		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" serve --port 1`:           true,
-		`agy-byom.exe serve --supervise --config "C:\cfg dir\config.json"`:              true,
-		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" mcp`:                      false,
-		`agy-byom.exe restart-service`:                                                  false,
-		`agy-byom.exe install`:                                                          false,
-		`agy-byom.exe --help serve`:                                                     false,
-		`agy-byom.exe`:                                                                  false,
-		``:                                                                              false,
+		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" serve`:             true,
+		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" serve --supervise`: true,
+		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" serve --port 1`:    true,
+		`agy-byom.exe serve --supervise --config "C:\cfg dir\config.json"`:       true,
+		`"C:\Users\a\AppData\Local\agy-byom\bin\agy-byom.exe" mcp`:               false,
+		`agy-byom.exe restart-service`:                                           false,
+		`agy-byom.exe install`:                                                   false,
+		`agy-byom.exe --help serve`:                                              false,
+		`agy-byom.exe`:                                                           false,
+		``:                                                                       false,
 	} {
 		if got := isWindowsServeCommandLine(cmdline); got != want {
 			t.Errorf("isWindowsServeCommandLine(%q) = %v, want %v", cmdline, got, want)

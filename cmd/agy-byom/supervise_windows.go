@@ -16,8 +16,8 @@ import (
 const winCreateNoWindow = 0x08000000
 
 var (
-	kernel32Supervise   = syscall.NewLazyDLL("kernel32.dll")
-	procGetConsoleWin   = kernel32Supervise.NewProc("GetConsoleWindow")
+	kernel32Supervise = syscall.NewLazyDLL("kernel32.dll")
+	procGetConsoleWin = kernel32Supervise.NewProc("GetConsoleWindow")
 )
 
 func hasWindowsConsole() bool {
