@@ -76,7 +76,7 @@ Thêm `~/.local/bin` vào `PATH`. Trên macOS: [TROUBLESHOOTING_MACOS.md, mục 
 
 ### Trình cài đặt Windows lỗi khi đọc `SHA256SUMS`
 
-Đã sửa từ v1.5.3 ([#34](https://github.com/minhdevtry/agy-byom/issues/34)). Chạy lại lệnh PowerShell một dòng trong [README](../README.vi.md#cài-đặt--cập-nhật) để lấy trình cài mới nhất.
+Đã sửa từ v1.5.3 ([#34](https://github.com/minhdevtry/agy-byom/issues/34)). Chạy lại `npx.cmd -y agy-byom@latest install` hoặc lệnh dự phòng `get.cmd` trong [README](../README.vi.md#cài-đặt--cập-nhật) để lấy trình cài mới nhất (trình cài `.ps1` đã được thay bằng `get.cmd` / `install.cmd`).
 
 ### `agy-byom check-update` báo 403 hoặc "update check failed"
 

@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Current status: unsigned.** The [release workflow](../.github/workflows/release.yml) builds `agy-byom-windows-amd64.exe` on GitHub Actions. No SignPath integration or approval is in place. The npm installer and PowerShell installer fetch the same executable. `SHA256SUMS.txt` checks file integrity against the release, not publisher identity. If Windows blocks a download, do not disable its protections.
+**Current status: unsigned.** The [release workflow](../.github/workflows/release.yml) builds `agy-byom-windows-amd64.exe` on GitHub Actions. No SignPath integration or approval is in place. The npm installer (`npx.cmd`) and `get.cmd` installer fetch the same executable. `SHA256SUMS.txt` checks file integrity against the release, not publisher identity. If Windows blocks a download, do not disable its protections.
 
 ## Proposed process, not yet active
 

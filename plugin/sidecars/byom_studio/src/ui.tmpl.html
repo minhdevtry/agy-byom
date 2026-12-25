@@ -2473,7 +2473,7 @@ async function loadAll(preserveDraft = false) {
 /* ---------- Update Notification ---------- */
 const UPDATE_DISMISS_KEY = 'agy-byom-sidecar-dismissed-update';
 const UPDATE_CMD_UNIX = 'curl -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.sh | bash';
-const UPDATE_CMD_WIN = 'irm https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.ps1 | iex';
+const UPDATE_CMD_WIN = 'npx.cmd -y agy-byom@latest install';
 
 function updateInfo() {
   const info = state.overview && state.overview.update;

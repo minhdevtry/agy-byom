@@ -56,10 +56,20 @@ npx -y agy-byom@latest install
 curl -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.sh | bash
 ```
 
-**Windows** (PowerShell fallback if Node.js is unavailable — `npx` avoids `irm | iex` / `.ps1` script blocks, though Windows 11 Smart App Control may still block unsigned `agy-byom.exe` until releases are Authenticode-signed; see [CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md#windows)):
+**Windows** (recommended with Node.js 18+ — use `npx.cmd` so PowerShell does not block `npx.ps1` under `ExecutionPolicy`; works in both PowerShell and Command Prompt; AI agents pass `--no-restart`):
 
 ```powershell
-irm https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.ps1 | iex
+npx.cmd -y agy-byom@latest install
+```
+
+Fallback if Node.js is unavailable (zero `.ps1`; Windows 11 Smart App Control may still block unsigned `agy-byom.exe` until releases are Authenticode-signed; see [CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md#windows)):
+
+```cmd
+curl.exe -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.cmd -o "%TEMP%\agy-byom-get.cmd" && "%TEMP%\agy-byom-get.cmd"
+```
+
+```powershell
+curl.exe -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.cmd -o "$env:TEMP\agy-byom-get.cmd"; if ($?) { & "$env:TEMP\agy-byom-get.cmd" }
 ```
 
 Downloads the release for your OS, **verifies its SHA-256**, sets up the background service and the Antigravity integration, and installs the plugin. **The npm installer also puts `agy-byom` on your PATH and reloads a running Antigravity for you** (`--no-restart` skips the reload). Run it again to update; your config is kept. Something off? `agy-byom verify`, then `agy-byom fix`, then `agy-byom report`.
@@ -114,7 +124,7 @@ Your models then lead the Orchestrator and Executor lists, and native models sta
 **Prerequisites**
 
 - Google Antigravity (App 2.x, IDE 2.9+, or the `agy` CLI), opened and signed in with your Google account at least once. agy-byom never touches that login.
-- Linux, macOS or Windows, with `curl` (Linux/macOS), PowerShell (Windows) or Node.js 18+ (any OS, for the `npx` installer). No Go toolchain needed.
+- Linux, macOS or Windows, with `curl` (Linux/macOS), `curl.exe` (Windows, built in) or Node.js 18+ (any OS, for the `npx` / `npx.cmd` installer). No Go toolchain needed.
 - One model source: an API key (OpenRouter, DeepSeek, Anthropic and more), a ChatGPT subscription, or a local runtime such as Ollama.
 - Port `24180` free on `127.0.0.1`.
 
@@ -131,7 +141,7 @@ Read https://github.com/minhdevtry/agy-byom and install it on this machine, then
 
 **For AI agents: follow these steps in order.** Ask the user before anything marked *(ask)*, never print or log API keys or tokens, and do not close the user's Antigravity yourself.
 
-1. **Check prerequisites.** Antigravity is installed and was opened and signed in once *(ask if unsure)*. Either Node.js 18+ (`node --version`) or `curl` (Linux/macOS) or PowerShell (Windows). Port `24180` on `127.0.0.1` is free.
+1. **Check prerequisites.** Antigravity is installed and was opened and signed in once *(ask if unsure)*. Either Node.js 18+ (`node --version`), `curl` (Linux/macOS), or `curl.exe` (Windows). Port `24180` on `127.0.0.1` is free.
 2. **Install** with the command for the OS from [Install in one command](#install-in-one-command).
 3. **Check it.** `agy-byom doctor` should show a running gateway and `inSync=true`. If `agy-byom: command not found`, add `~/.local/bin` to `PATH` (Linux/macOS, [macOS details](docs/TROUBLESHOOTING_MACOS.md)) or call the binary by its full path.
 4. **Add a model** *(ask which source: API key, ChatGPT subscription, Kiro or a local runtime)* with the commands in step 2 below. Keys go in an environment variable and are passed with `--api-key-env`, never typed into shell history.
@@ -180,8 +190,8 @@ agy-byom uninstall [--purge]   # remove the service and every setting it added; 
 
 | Service | Linux | macOS | Windows |
 |---|---|---|---|
-| Runs as | `systemd --user` unit `agy-byom.service` | LaunchAgent `io.agy.byom` | Startup entry `agy-byom.vbs` |
-| Status / logs | `systemctl --user status agy-byom.service`, `journalctl --user -u agy-byom.service -n 50 --no-pager` | `launchctl print gui/$(id -u)/io.agy.byom`, log `~/Library/Logs/agy-byom.log` | `agy-byom status` |
+| Runs as | `systemd --user` unit `agy-byom.service` | LaunchAgent `io.agy.byom` | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`agy-byom serve --supervise`) |
+| Status / logs | `systemctl --user status agy-byom.service`, `journalctl --user -u agy-byom.service -n 50 --no-pager` | `launchctl print gui/$(id -u)/io.agy.byom`, log `~/Library/Logs/agy-byom.log` | `agy-byom status`, log `%APPDATA%\agy-byom\logs\gateway.log` |
 
 More per-OS detail: [docs/CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md).
 
@@ -356,8 +366,8 @@ Install and update use the same command: see [Install in one command](#install-i
 - **What the installer does:** downloads the release binary, verifies its SHA-256 against `SHA256SUMS.txt` (aborts on mismatch unless `AGY_BYOM_SKIP_CHECKSUM=1`), registers the user service (`systemd --user` on Linux, `LaunchAgent` on macOS, Startup on Windows), installs the BYOM Studio plugin and syncs the App, IDE and CLI. It never patches Antigravity files.
 - **npm installer:** no dependencies and no install scripts; nothing is written outside the install directory before the checksum passes; `--binary-only` stops after the verified download. Details: [packages/npm/agy-byom](packages/npm/agy-byom/README.md).
 - **macOS:** add `~/.local/bin` to `PATH` once: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc`. Service, hook or TLS issues: [docs/TROUBLESHOOTING_MACOS.md](docs/TROUBLESHOOTING_MACOS.md).
-- **Windows:** `get.ps1` stops running `agy-byom` processes and stages locked binaries as `agy-byom.exe.old` before swapping.
-- **Windows, normal launch:** Windows has no login shell for Antigravity to read, so the installer writes `CLOUD_CODE_URL`, `GOOGLE_GEMINI_BASE_URL`, `AICODE_ENDPOINT_URL` (and `GEMINI_API_KEY=agy-byom-local` when no key is set) to your user environment. The App, the IDE and `agy` then use the gateway when started from the Start menu, the taskbar or a new terminal; native models pass through to Google. Values you set yourself are kept. Like the Linux/macOS hook, they are only there while the gateway runs: the gateway writes them when it starts and removes them when it stops, so Antigravity opened while it is stopped works as if agy-byom were not installed. `agy-byom uninstall` removes the variables; `AGY_BYOM_NO_USER_ENV=1` before `agy-byom sync-antigravity` opts out.
+- **Windows:** `get.cmd` replaces the old `.ps1` installer (source builds use `install.cmd`), stops running `agy-byom serve` processes gracefully via a named Win32 event, and stages locked binaries as `agy-byom.exe.old` before swapping. Legacy `Startup\agy-byom.vbs` entries are removed automatically on `install` and `uninstall`.
+- **Windows, normal launch:** Windows has no login shell for Antigravity to read, so the installer writes `CLOUD_CODE_URL`, `GOOGLE_GEMINI_BASE_URL`, `AICODE_ENDPOINT_URL`, `SSL_CERT_FILE` (pointing at `ca-bundle.pem` built from Windows Root CAs via native `crypt32.dll`) and `GEMINI_API_KEY=agy-byom-local` (when no key is set) to your user environment. The App, the IDE and `agy` then use the gateway when started from the Start menu, the taskbar or a new terminal; native models pass through to Google. Values you set yourself are kept. Like the Linux/macOS hook, they are only there while the gateway runs: the gateway writes them when it starts and removes them when it stops, so Antigravity opened while it is stopped works as if agy-byom were not installed. `agy-byom uninstall` removes the variables; `AGY_BYOM_NO_USER_ENV=1` before `agy-byom sync-antigravity` opts out.
 
 **Self-updater** (SHA-256 verified; swaps the binary, refreshes the plugin, re-syncs Antigravity, restarts the service):
 

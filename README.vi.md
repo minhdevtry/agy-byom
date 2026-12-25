@@ -56,10 +56,20 @@ npx -y agy-byom@latest install
 curl -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.sh | bash
 ```
 
-**Windows** (cách dự phòng bằng PowerShell khi chưa có Node.js — `npx` tránh bị chặn script `irm | iex` / `.ps1`, nhưng Smart App Control trên Windows 11 vẫn có thể chặn `agy-byom.exe` chưa được ký Authenticode; xem [CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md#windows)):
+**Windows** (khuyên dùng khi có Node.js 18+ — dùng `npx.cmd` để PowerShell không chặn `npx.ps1` do `ExecutionPolicy`; chạy được cả trong PowerShell lẫn Command Prompt; AI agent nên thêm `--no-restart`):
 
 ```powershell
-irm https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.ps1 | iex
+npx.cmd -y agy-byom@latest install
+```
+
+Cách dự phòng khi chưa có Node.js (không dùng `.ps1`; Smart App Control trên Windows 11 vẫn có thể chặn `agy-byom.exe` chưa được ký Authenticode; xem [CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md#windows)):
+
+```cmd
+curl.exe -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.cmd -o "%TEMP%\agy-byom-get.cmd" && "%TEMP%\agy-byom-get.cmd"
+```
+
+```powershell
+curl.exe -fsSL https://raw.githubusercontent.com/minhdevtry/agy-byom/main/get.cmd -o "$env:TEMP\agy-byom-get.cmd"; if ($?) { & "$env:TEMP\agy-byom-get.cmd" }
 ```
 
 Tải bản phát hành cho đúng hệ điều hành, **kiểm SHA-256**, cài service nền và phần tích hợp Antigravity, rồi cài plugin. **Trình cài qua npm còn tự thêm `agy-byom` vào PATH và tự tải lại Antigravity đang chạy** (`--no-restart` để bỏ qua bước tải lại). Muốn cập nhật thì chạy lại; cấu hình được giữ nguyên. Có gì lạ? `agy-byom verify`, rồi `agy-byom fix`, rồi `agy-byom report`.
@@ -114,7 +124,7 @@ Khi đó model của bạn đứng đầu danh sách Orchestrator và Executor, 
 **Điều kiện cần**
 
 - Google Antigravity (App 2.x, IDE 2.9+ hoặc CLI `agy`), đã mở và đăng nhập bằng tài khoản Google ít nhất một lần. agy-byom không đụng tới phiên đăng nhập đó.
-- Linux, macOS hoặc Windows, có `curl` (Linux/macOS), PowerShell (Windows) hoặc Node.js 18+ (mọi hệ điều hành, cho trình cài `npx`). Không cần cài Go.
+- Linux, macOS hoặc Windows, có `curl` (Linux/macOS), `curl.exe` (Windows, có sẵn) hoặc Node.js 18+ (mọi hệ điều hành, cho trình cài `npx` / `npx.cmd`). Không cần cài Go.
 - Một nguồn model: API key (OpenRouter, DeepSeek, Anthropic...), tài khoản ChatGPT Subscription, hoặc runtime cục bộ như Ollama.
 - Cổng `24180` trên `127.0.0.1` đang trống.
 
@@ -131,7 +141,7 @@ Dán đoạn này cho AI agent của bạn (Claude Code, Codex, Cursor, ...):
 
 **Dành cho AI agent: làm theo các bước sau theo thứ tự.** Hỏi người dùng trước mọi bước có đánh dấu *(hỏi)*, không in hay ghi log API key hoặc token, và không tự đóng Antigravity của người dùng.
 
-1. **Kiểm tra điều kiện.** Antigravity đã được cài, đã mở và đăng nhập ít nhất một lần *(hỏi nếu chưa chắc)*. Có Node.js 18+ (`node --version`), hoặc `curl` (Linux/macOS), hoặc PowerShell (Windows). Cổng `24180` trên `127.0.0.1` đang trống.
+1. **Kiểm tra điều kiện.** Antigravity đã được cài, đã mở và đăng nhập ít nhất một lần *(hỏi nếu chưa chắc)*. Có Node.js 18+ (`node --version`), `curl` (Linux/macOS), hoặc `curl.exe` (Windows). Cổng `24180` trên `127.0.0.1` đang trống.
 2. **Cài đặt** bằng lệnh đúng với hệ điều hành ở mục [Cài đặt chỉ một lệnh](#cài-đặt-chỉ-một-lệnh).
 3. **Kiểm tra.** `agy-byom doctor` phải cho thấy gateway đang chạy và `inSync=true`. Nếu báo `agy-byom: command not found`, thêm `~/.local/bin` vào `PATH` (Linux/macOS, [chi tiết macOS](docs/TROUBLESHOOTING_MACOS.md)) hoặc gọi binary bằng đường dẫn đầy đủ.
 4. **Thêm model** *(hỏi nguồn nào: API key, ChatGPT, Kiro hay runtime cục bộ)* bằng các lệnh ở bước 2 bên dưới. Key để trong biến môi trường và truyền bằng `--api-key-env`, không gõ vào lịch sử shell.
@@ -180,8 +190,8 @@ agy-byom uninstall [--purge]   # gỡ service và mọi thiết lập đã thêm
 
 | Service | Linux | macOS | Windows |
 |---|---|---|---|
-| Chạy dưới dạng | unit `systemd --user` tên `agy-byom.service` | LaunchAgent `io.agy.byom` | mục Startup `agy-byom.vbs` |
-| Trạng thái / log | `systemctl --user status agy-byom.service`, `journalctl --user -u agy-byom.service -n 50 --no-pager` | `launchctl print gui/$(id -u)/io.agy.byom`, log `~/Library/Logs/agy-byom.log` | `agy-byom status` |
+| Chạy dưới dạng | unit `systemd --user` tên `agy-byom.service` | LaunchAgent `io.agy.byom` | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`agy-byom serve --supervise`) |
+| Trạng thái / log | `systemctl --user status agy-byom.service`, `journalctl --user -u agy-byom.service -n 50 --no-pager` | `launchctl print gui/$(id -u)/io.agy.byom`, log `~/Library/Logs/agy-byom.log` | `agy-byom status`, log `%APPDATA%\agy-byom\logs\gateway.log` |
 
 Chi tiết theo hệ điều hành: [docs/CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md).
 
@@ -356,8 +366,8 @@ Cài đặt và cập nhật dùng chung một lệnh: xem [Cài đặt chỉ m�
 - **Trình cài đặt làm gì:** tải binary bản phát hành, kiểm SHA-256 với `SHA256SUMS.txt` (dừng nếu không khớp, trừ khi đặt `AGY_BYOM_SKIP_CHECKSUM=1`), đăng ký service người dùng (`systemd --user` trên Linux, `LaunchAgent` trên macOS, Startup trên Windows), cài plugin BYOM Studio và đồng bộ App, IDE, CLI. Không bao giờ patch file Antigravity.
 - **Trình cài qua npm:** không phụ thuộc gói nào, không có script cài đặt; không ghi gì ngoài thư mục cài trước khi checksum đạt; `--binary-only` dừng sau bước tải và kiểm. Chi tiết: [packages/npm/agy-byom](packages/npm/agy-byom/README.md).
 - **macOS:** thêm `~/.local/bin` vào `PATH` một lần: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc`. Lỗi service, hook hay TLS: [docs/TROUBLESHOOTING_MACOS.md](docs/TROUBLESHOOTING_MACOS.md).
-- **Windows:** `get.ps1` dừng các tiến trình `agy-byom` đang chạy và chuyển binary đang bị khóa thành `agy-byom.exe.old` trước khi thay.
-- **Windows, mở bình thường:** Windows không có login shell để Antigravity đọc, nên bộ cài ghi `CLOUD_CODE_URL`, `GOOGLE_GEMINI_BASE_URL`, `AICODE_ENDPOINT_URL` (và `GEMINI_API_KEY=agy-byom-local` khi chưa có key) vào biến môi trường của user. App, IDE và `agy` mở từ Start menu, taskbar hay terminal mới đều đi qua gateway; model gốc vẫn đi thẳng tới Google. Giá trị bạn tự đặt được giữ nguyên. Giống hook trên Linux/macOS, các biến này chỉ có khi gateway đang chạy: gateway ghi khi khởi động và gỡ khi tắt, nên mở Antigravity lúc gateway tắt thì vẫn dùng như chưa cài agy-byom. `agy-byom uninstall` gỡ các biến này; đặt `AGY_BYOM_NO_USER_ENV=1` trước `agy-byom sync-antigravity` để tắt.
+- **Windows:** `get.cmd` thay thế trình cài `.ps1` cũ (build từ mã nguồn dùng `install.cmd`), dừng `agy-byom serve` an toàn qua Named Win32 Event và chuyển binary đang bị khóa thành `agy-byom.exe.old` trước khi thay. Mục `Startup\agy-byom.vbs` cũ được tự động xóa khi `install` và `uninstall`.
+- **Windows, mở bình thường:** Windows không có login shell để Antigravity đọc, nên bộ cài ghi `CLOUD_CODE_URL`, `GOOGLE_GEMINI_BASE_URL`, `AICODE_ENDPOINT_URL`, `SSL_CERT_FILE` (trỏ tới `ca-bundle.pem` tạo từ Windows Root CAs qua `crypt32.dll` gốc) và `GEMINI_API_KEY=agy-byom-local` (khi chưa có key) vào biến môi trường của user. App, IDE và `agy` mở từ Start menu, taskbar hay terminal mới đều đi qua gateway; model gốc vẫn đi thẳng tới Google. Giá trị bạn tự đặt được giữ nguyên. Giống hook trên Linux/macOS, các biến này chỉ có khi gateway đang chạy: gateway ghi khi khởi động và gỡ khi tắt, nên mở Antigravity lúc gateway tắt thì vẫn dùng như chưa cài agy-byom. `agy-byom uninstall` gỡ các biến này; đặt `AGY_BYOM_NO_USER_ENV=1` trước `agy-byom sync-antigravity` để tắt.
 
 **Tự cập nhật** (kiểm SHA-256; thay binary, làm mới plugin, đồng bộ lại Antigravity, khởi động lại service):
 

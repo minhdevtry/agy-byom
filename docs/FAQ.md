@@ -76,7 +76,7 @@ Add `~/.local/bin` to your `PATH`. On macOS: [TROUBLESHOOTING_MACOS.md, section 
 
 ### The Windows installer fails while reading `SHA256SUMS`
 
-Fixed in v1.5.3 ([#34](https://github.com/minhdevtry/agy-byom/issues/34)). Re-run the PowerShell one-liner from the [README](../README.md#install--update) to get the current installer.
+Fixed in v1.5.3 ([#34](https://github.com/minhdevtry/agy-byom/issues/34)). Re-run `npx.cmd -y agy-byom@latest install` or the `get.cmd` fallback from the [README](../README.md#install--update) to get the current installer (`.ps1` installers have been replaced by `get.cmd` / `install.cmd`).
 
 ### `agy-byom check-update` says 403 or "update check failed"
 

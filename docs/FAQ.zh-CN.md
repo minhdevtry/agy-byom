@@ -76,7 +76,7 @@ key 错误、已过期，或者没有该模型的访问权限。`agy-byom doctor
 
 ### Windows 安装程序在读取 `SHA256SUMS` 时失败
 
-已在 v1.5.3 修复（[#34](https://github.com/minhdevtry/agy-byom/issues/34)）。重新运行 [README](../README.zh-CN.md#安装与更新) 中的 PowerShell 单行命令，获取最新的安装程序。
+已在 v1.5.3 修复（[#34](https://github.com/minhdevtry/agy-byom/issues/34)）。重新运行 [README](../README.zh-CN.md#安装与更新) 中的 `npx.cmd -y agy-byom@latest install` 或 `get.cmd` 备选命令获取最新安装程序（`.ps1` 安装程序已替换为 `get.cmd` / `install.cmd`）。
 
 ### `agy-byom check-update` 报 403 或 "update check failed"
 
