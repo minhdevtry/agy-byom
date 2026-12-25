@@ -184,3 +184,23 @@ func TestFixVaultPermissions(t *testing.T) {
 		t.Fatalf("mode = %v", st.Mode().Perm())
 	}
 }
+
+func TestPruneDanglingFallbackPrunesPools(t *testing.T) {
+	cfg := fixCfg()
+	cfg.Routing.FallbackPools = map[string]config.FallbackPoolConfig{
+		"keep": {Models: []string{"p/m1", "gone/missing"}},
+		"drop": {Models: []string{"gone/only"}},
+	}
+
+	got, removed := pruneDanglingFallback(cfg)
+	if len(removed) != 4 {
+		t.Fatalf("removed = %v, want 4 dangling refs across fallbackOrder and fallbackPools", removed)
+	}
+	keepPool, ok := got.Routing.FallbackPools["keep"]
+	if !ok || strings.Join(keepPool.Models, ",") != "p/m1" {
+		t.Fatalf("keep pool = %+v, want [p/m1]", keepPool)
+	}
+	if _, exists := got.Routing.FallbackPools["drop"]; exists {
+		t.Fatalf("expected all-dangling pool 'drop' removed, got %+v", got.Routing.FallbackPools)
+	}
+}
