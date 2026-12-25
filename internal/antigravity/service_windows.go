@@ -27,13 +27,9 @@ const (
 )
 
 var (
-	advapi32DLL = syscall.NewLazyDLL("advapi32.dll")
 	kernel32DLL = syscall.NewLazyDLL("kernel32.dll")
 	ntdllDLL    = syscall.NewLazyDLL("ntdll.dll")
 
-	procRegCreateKeyExW        = advapi32DLL.NewProc("RegCreateKeyExW")
-	procRegSetValueExW         = advapi32DLL.NewProc("RegSetValueExW")
-	procRegDeleteValueW        = advapi32DLL.NewProc("RegDeleteValueW")
 	procCreateEventW           = kernel32DLL.NewProc("CreateEventW")
 	procOpenEventW             = kernel32DLL.NewProc("OpenEventW")
 	procSetEvent               = kernel32DLL.NewProc("SetEvent")
