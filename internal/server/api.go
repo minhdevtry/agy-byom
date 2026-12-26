@@ -767,6 +767,8 @@ func discoveryKind(prov config.ProviderConfig, u *url.URL) string {
 		return "openrouter"
 	case strings.Contains(identity, "undersky"):
 		return "undersky"
+	case strings.Contains(identity, "trustedrouter"):
+		return "trustedrouter"
 	default:
 		return "generic"
 	}
@@ -797,6 +799,10 @@ func discoveryURL(prov config.ProviderConfig) (*url.URL, string, error) {
 		query.Set("page_size", "100")
 	case "siliconflow":
 		query.Set("sub_type", "chat")
+	case "trustedrouter":
+		// The full listing also covers image, video and speech models and is
+		// larger than the 2 MiB response limit.
+		query.Set("output_modalities", "text")
 	}
 	u.RawQuery = query.Encode()
 	return u, kind, nil
@@ -1191,7 +1197,7 @@ func parseDiscoveredModel(raw any, kind string, isGoogleAI bool) (discoveredMode
 		output, hasOutput := discoveryNumber(price, "outputPerM", "output_per_million", "completion_per_1m")
 		cache, hasCache := discoveryNumber(price, "cacheReadPerM", "cache_read_per_million", "cache_hit_per_1m", "cache_read_per_1m")
 		cacheCreate, hasCacheCreate := discoveryNumber(price, "cacheCreatePerM", "cache_create_per_million", "cache_write_per_million", "cache_write_per_1m", "cache_create_per_1m")
-		if kind == "openrouter" {
+		if kind == "openrouter" || kind == "trustedrouter" {
 			if value, ok := discoveryNumber(price, "prompt"); ok {
 				input, hasInput = value*1e6, true
 			}

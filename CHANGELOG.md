@@ -6,6 +6,9 @@ All notable changes to **agy-byom** are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- **TrustedRouter provider preset** (`--preset trustedrouter`, and in BYOM Studio's Add API provider list): OpenAI-compatible router at `https://api.trustedrouter.com/v1` with bearer auth and `deepseek/deepseek-v4-flash` as the default model. Fetch models works with any key and reads context, output, tool, vision and price metadata. Requests to `api.trustedrouter.com` carry `X-Title: agy-byom`.
+
 ## [1.5.13] - 2026-12-21
 
 ### Added

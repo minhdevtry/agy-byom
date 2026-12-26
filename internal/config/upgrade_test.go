@@ -41,7 +41,7 @@ func TestDefaultPresetModalities(t *testing.T) {
 		image bool
 	}{
 		{"anthropic", true}, {"openai", true}, {"openai-responses", true}, {"openrouter", true}, {"aimlapi", true}, {"undersky", true}, {"gemini", true}, {"kimi", true}, {"chatgpt", true}, {"kiro", true},
-		{"deepseek", false}, {"groq", false}, {"together", false}, {"fireworks", false}, {"qwen", false}, {"zai", false}, {"ollama", false}, {"lmstudio", false}, {"vllm", false}, {"llamacpp", false},
+		{"trustedrouter", false}, {"deepseek", false}, {"groq", false}, {"together", false}, {"fireworks", false}, {"qwen", false}, {"zai", false}, {"ollama", false}, {"lmstudio", false}, {"vllm", false}, {"llamacpp", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			models := presets[tc.name].DefaultModels
