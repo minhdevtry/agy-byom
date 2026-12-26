@@ -1360,6 +1360,9 @@ func (s *Server) writeGeminiStreamResponse(
 }
 
 func applyProviderAuth(req *http.Request, p config.ProviderConfig) {
+	if strings.EqualFold(req.URL.Hostname(), "api.trustedrouter.com") {
+		req.Header.Set("X-Title", "agy-byom")
+	}
 	// Apply custom headers first so explicit AuthType / APIKey cannot be silently overridden.
 	for k, v := range p.CustomHeaders {
 		tk := strings.TrimSpace(k)
