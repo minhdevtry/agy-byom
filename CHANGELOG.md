@@ -6,6 +6,16 @@ All notable changes to **agy-byom** are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- **Generalized Devin effort ladder.** The effort rewrite is no longer SWE-only: any bare effort-templated upstream uid (`claude-opus-5-6`, `gpt-6-luna`, `gemini-4-hydrogen`, …) resolves the slider against the entry's configured `thinking.efforts` ladder and appends the nearest rung (`claude-opus-5-6` + high → `claude-opus-5-6-high`), because upstream has no bare form for most families — the effort is part of the uid. Out-of-ladder requests clamp to the nearest configured rung instead of producing a uid upstream would reject with `failed_precondition` (`minimal` in particular exists only on a few gemini models). Uids that already pin an effort, serving variant (`-lightning`/`-priority`/`-fast`) or special form (`-1m`/`-thinking`/`-review`) are never rewritten, and entries without a configured ladder stay bare — so every model in the Devin catalog (claude, GPT, gemini, DeepSeek, Kimi, GLM, Grok, SWE) can be added to the picker with correct per-model effort coverage.
+- **Devin (Cognition SWE) provider dialect.** New `devin` API type brings the SWE model lineup (`swe-2.1` with a five-level reasoning slider — `low`/`medium`/`high`/`xhigh`/`max` mapped onto the upstream effort variants — plus `swe-2.1-lightning` and legacy `swe-2-medium`) into the picker, Orchestrator and `/swarm`. The gateway speaks the same reverse-engineered Connect-RPC + hand-rolled protobuf dialect first-party Devin clients use against `server.codeium.com` (`internal/protocol/devin.go`), reuses the OpenAI translation layer for request normalization, and adapts the upstream stream through the Anthropic Messages shape so thinking deltas, tool-call fragment assembly, stop reasons and token usage flow through the existing Gemini conversion unchanged.
+- **Devin sign-in in BYOM Studio.** The Connect tab gains a Devin card with one-click **Detect & sign in**: agy-byom scans the standard credential locations of the Devin CLI (`credentials.toml`) and Devin Desktop (`state.vscdb`, including the WAL where fresh writes land) for the distinctive `devin-session-token$…` shape, validates the candidate upstream, and adopts it — no browser round-trip. Pasting a token works headless and is stored owner-only in `<configDir>/devin/devin-auth-token.json`; scan-detected tokens are intentionally never copied so rotation by the source app is picked up live. Resolution order per request: provider key → saved paste → Devin CLI → Devin Desktop.
+- **i18n for the Devin card** across English, Vietnamese and Chinese, plus a geometric Devin provider icon.
+
+### Fixed
+- **Role encoding in the Devin protobuf builder.** `ChatMessageSource` values are explicit constants now; an earlier draft derived them from `iota` inside a shared const block, which silently shifted every value and made upstream reject non-trivial requests. Regression test pins the wire values.
+- **Tool-call fragment assembly in the Devin stream adapter.** Argument deltas arriving in the same frame as a call's id/name are no longer dropped, and id/name/args fragments are buffered until the Anthropic block can open with complete identity.
+
 ## [1.5.13] - 2026-12-21
 
 ### Added

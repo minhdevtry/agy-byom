@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Bring your own model to Google Antigravity.</strong><br />
-  Use your <strong>ChatGPT subscription</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>Anthropic</strong>, any <strong>OpenAI- or Anthropic-compatible API</strong>, <strong>Ollama</strong> and <strong>LM Studio</strong> in <strong>Google Antigravity</strong>'s model picker, Orchestrator, Executor and <code>/swarm</code>, on the App, IDE and CLI.
+  Use your <strong>ChatGPT subscription</strong> (Free, Plus, Pro), <strong>Kiro</strong>, <strong>Devin (Cognition SWE)</strong>, <strong>Anthropic</strong>, any <strong>OpenAI- or Anthropic-compatible API</strong>, <strong>Ollama</strong> and <strong>LM Studio</strong> in <strong>Google Antigravity</strong>'s model picker, Orchestrator, Executor and <code>/swarm</code>, on the App, IDE and CLI.
 </p>
 
 <p align="center">
@@ -93,7 +93,7 @@ Downloads the release for your OS, **verifies its SHA-256**, sets up the backgro
 | **Installer** | Verifies checksums and preserves configuration on update. Diagnostic reports are not submitted automatically. |
 | **Survives Antigravity updates** | No patching of `Antigravity.app`, `app.asar` or `language_server`: a shell hook and an official sidecar plugin, so code signatures and auto-updaters keep working. |
 | **Native requests** | The gateway can forward native requests to Google with the client’s authentication headers. |
-| **Many providers, real protocols** | Anthropic Messages (prompt-cache breakpoints), OpenAI Chat Completions and Responses, a multi-account ChatGPT pool, Kiro, Gemini and local runtimes such as Ollama. |
+| **Many providers, real protocols** | Anthropic Messages (prompt-cache breakpoints), OpenAI Chat Completions and Responses, a multi-account ChatGPT pool, Kiro, Devin (Cognition SWE), Gemini and local runtimes such as Ollama. |
 | **Unlock Orchestrator and `/swarm`, even on free tiers** | Adds an Orchestrator backed by your own models, so Orchestrator and `/swarm` workflows run without Google model quota. [How to enable](#unlock-orchestrator-and-swarm) |
 | **Tells you what is wrong** | `verify` checks the whole chain that fills the model picker, for the App and the CLI; `fix` and `report` take it from there. |
 | **Built by a growing community** | See the [contributors](#contributors) below. |
@@ -296,6 +296,7 @@ The gateway does not need to extract credentials from Google account storage. Na
 - **Any provider protocol:** Anthropic Messages, OpenAI Chat Completions and OpenAI Responses, with prompt-cache breakpoints and thinking support.
 - **Multi-account ChatGPT pool** (Free, Plus, Pro): rotation, automatic 429 cooldown, live per-account quota bars.
 - **Kiro subscription:** browser sign-in or session reuse, live credit usage.
+- **Devin (Cognition SWE):** one-click detection of your Devin Desktop/CLI sign-in, five-level reasoning slider on SWE-2.1.
 - **Orchestrator + Executor + `/swarm`:** mix your models with native ones; a server-side replay cache avoids cross-model `INVALID_THOUGHT_SIGNATURE` errors.
 - **Opt-in subagent routing** for 9 subagent modes, and `max` / `ultra` thinking efforts.
 - **Local LLMs:** auto-detect Ollama, LM Studio, vLLM and llama.cpp; real tool-call tests; read-only MCP telemetry.
@@ -382,6 +383,7 @@ Install and update use the same command: see [Install in one command](#install-i
 3. **Connect your models** in the **Connect** tab:
    - **ChatGPT (Free, Plus, Pro):** **+ Add account** (or **Import `~/.codex`**) → **Fetch & add models**. Add several accounts for **automatic rotation**; **Usage** shows each account's live quota.
    - **Kiro:** **+ Sign in to Kiro** (Google, GitHub, AWS Builder ID or IAM Identity Center), reuse a `kiro-cli` / Kiro IDE sign-in, or paste a `ksk_…` key, then **Fetch models**. The card shows the plan and **live credit use**.
+   - **Devin:** **Detect & sign in** adopts the session your Devin Desktop app or Devin CLI already holds (validated upstream, re-read live so token rotation is transparent), or paste a `devin-session-token$…` token for headless machines, then **Fetch models**. `SWE 2.1` exposes a five-level reasoning slider (`low`→`max`) that drives the upstream effort variants; `SWE 2.1 Lightning` is the speed serving variant and `SWE 2 Medium` the legacy generation.
    - **Any API provider:** pick a preset (Anthropic, OpenAI, OpenRouter, DeepSeek, Gemini, Groq and [many more](#from-the-cli)), enter the API key (and the Base URL for a custom endpoint), then **Fetch models** and **Test** / **Test tools**.
    - **Local runtimes:** **Detect local** finds **Ollama, LM Studio, vLLM and llama.cpp** running on this machine.
 4. **Save & Apply, then reload Antigravity.** Quit it completely and reopen it so the model picker loads your new models; reloading only the window is not enough.
@@ -403,7 +405,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-Run `agy-byom presets --json` for the full list. It includes Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode and Workers AI. Supply `--model` when a preset has no default, and `--account-id` for Workers AI.
+Run `agy-byom presets --json` for the full list. It includes Anthropic, OpenAI, OpenRouter, AI/ML API, UnderSky, DeepSeek, Groq, Together, Fireworks, Gemini, Qwen/DashScope, Z.ai, Kimi, Kiro, Devin, Ollama, LM Studio, vLLM, llama.cpp, ChatGPT, NVIDIA, Mistral/Codestral, Cerebras, SambaNova, SiliconFlow, Novita, Hugging Face, xAI, MiniMax, OpenCode and Workers AI. Supply `--model` when a preset has no default, and `--account-id` for Workers AI.
 
 ## Optional outbound proxy
 

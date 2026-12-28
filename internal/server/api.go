@@ -575,6 +575,9 @@ func resolveActionProvider(cfg config.Config, req providerActionReq) (config.Pro
 	if api == "kiro" && baseURL == "" {
 		baseURL = "https://kiro.dev"
 	}
+	if api == "devin" && baseURL == "" {
+		baseURL = "https://devin.ai"
+	}
 	hdrs := make(map[string]string, len(req.CustomHeaders))
 	for hk, hv := range req.CustomHeaders {
 		if strings.TrimSpace(hk) != "" {
@@ -694,6 +697,26 @@ func (s *Server) handleDiscoverModels(w http.ResponseWriter, r *http.Request) {
 			resp["warning"] = a.SaveError
 		}
 		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+
+	if prov.API == "devin" {
+		// Cognition has no public model listing on the inference path; the
+		// catalog is the curated first-party lineup from the preset. A sign-in
+		// check surfaces auth problems early instead of a silent empty list.
+		if _, aerr := auth.DevinAuthFor(ctx, prov.APIKey.Expose()); aerr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": aerr.Error()})
+			return
+		}
+		preset := config.ProviderPresets()["devin"]
+		out := make([]map[string]any, 0, len(preset.DefaultModels))
+		for _, m := range preset.DefaultModels {
+			out = append(out, map[string]any{
+				"id": m.ID, "name": m.Name, "inputs": m.Inputs, "reasoning": m.Reasoning,
+				"contextWindow": m.ContextWindow, "maxTokens": m.MaxTokens,
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "endpoint": "Devin (server.codeium.com)", "models": out})
 		return
 	}
 
@@ -1314,6 +1337,20 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 
+	if prov.API == "devin" {
+		start := time.Now()
+		statusCode, perr := s.devinProbe(ctx, prov.APIKey.Expose())
+		latencyMs := time.Since(start).Milliseconds()
+		if perr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": perr.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs,
+		})
+		return
+	}
+
 	if prov.API == "kiro" {
 		gReq := &protocol.GeminiRequest{Contents: []protocol.GeminiContent{{
 			Role:  "user",
@@ -1570,6 +1607,35 @@ func (s *Server) handleTestTools(w http.ResponseWriter, r *http.Request) {
 			DefaultMaxOut: 1024,
 		},
 		Stream: false,
+	}
+
+	if prov.API == "devin" {
+		oReq, aerr := protocol.GeminiToOpenAI(gReq, tOpts)
+		if aerr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "providerId": prov.ID, "modelId": modelID, "error": aerr.Error()})
+			return
+		}
+		aResp, statusCode, latencyMs, perr := s.devinRoundTrip(ctx, prov.APIKey.Expose(), modelID, oReq)
+		toolCalled, toolName := false, ""
+		if aResp != nil {
+			for _, blk := range aResp.Content {
+				if blk.Type == "tool_use" {
+					toolCalled, toolName = true, blk.Name
+					break
+				}
+			}
+		}
+		errMsg := ""
+		if perr != nil {
+			errMsg = perr.Error()
+		} else if !toolCalled {
+			errMsg = "upstream accepted request but did not emit a tool call"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": toolCalled, "toolCalled": toolCalled, "toolName": toolName,
+			"providerId": prov.ID, "modelId": modelID, "statusCode": statusCode, "latencyMs": latencyMs, "error": errMsg,
+		})
+		return
 	}
 
 	if prov.API == "kiro" {

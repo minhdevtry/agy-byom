@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>把你自己的模型带进 Google Antigravity。</strong><br />
-  在 <strong>Google Antigravity</strong> 的模型选择器、Orchestrator、Executor 和 <code>/swarm</code> 中使用你的 <strong>ChatGPT 订阅</strong>（Free、Plus、Pro）、<strong>Kiro</strong>、<strong>Anthropic</strong>、任意 <strong>OpenAI 或 Anthropic 兼容 API</strong>、<strong>Ollama</strong> 和 <strong>LM Studio</strong>，App、IDE 和 CLI 均可使用。
+  在 <strong>Google Antigravity</strong> 的模型选择器、Orchestrator、Executor 和 <code>/swarm</code> 中使用你的 <strong>ChatGPT 订阅</strong>（Free、Plus、Pro）、<strong>Kiro</strong>、<strong>Devin (Cognition SWE)</strong>、<strong>Anthropic</strong>、任意 <strong>OpenAI 或 Anthropic 兼容 API</strong>、<strong>Ollama</strong> 和 <strong>LM Studio</strong>，App、IDE 和 CLI 均可使用。
 </p>
 
 <p align="center">
@@ -259,6 +259,7 @@ agy-byom detect-local --add --sync
 - **支持各种服务商协议：** Anthropic Messages、OpenAI Chat Completions 和 OpenAI Responses，支持 prompt-cache 断点和 thinking。
 - **多账号 ChatGPT 池**（Free、Plus、Pro）：轮换、自动 429 冷却、每个账号的实时配额条。
 - **Kiro 订阅：** 浏览器登录或复用已有会话，实时显示额度用量。
+- **Devin (Cognition SWE)：** 一键检测 Devin Desktop/CLI 的已有登录，SWE-2.1 支持五级 reasoning 滑块。
 - **Orchestrator + Executor + `/swarm`：** 把你的模型与原生模型混用；服务端 replay cache 可避免跨模型的 `INVALID_THOUGHT_SIGNATURE` 错误。
 - **可选的 subagent 路由**，覆盖 9 种 subagent 模式，并支持 `max` / `ultra` 思考强度。
 - **本地 LLM：** 自动发现 Ollama、LM Studio、vLLM 和 llama.cpp；真实的 tool-call 测试；只读的 MCP 遥测。
@@ -345,6 +346,7 @@ agy-byom detect-local --add --sync
 3. **连接你的模型**，在 **Connect** 标签页中：
    - **ChatGPT（Free、Plus、Pro）：** **+ Add account**（添加账号，或 **Import `~/.codex`**）→ **Fetch & add models**（获取并添加模型）。添加多个账号即可**自动轮换**；**Usage** 会显示每个账号的实时配额。
    - **Kiro：** **+ Sign in to Kiro**（Google、GitHub、AWS Builder ID 或 IAM Identity Center），复用 `kiro-cli` / Kiro IDE 的登录，或粘贴一个 `ksk_…` key，然后点 **Fetch models**。卡片会显示套餐和**实时额度用量**。
+   - **Devin：** **Detect & sign in** 会采用 Devin Desktop 或 Devin CLI 已保存的会话（先经 upstream 验证，之后按需实时重读，token 轮换自动生效），或粘贴 `devin-session-token$…` token 用于无头机器，然后点 **Fetch models**。`SWE 2.1` 提供五级 reasoning 滑块（`low`→`max`），精确驱动上游 effort 变体；`SWE 2.1 Lightning` 是速度变体，`SWE 2 Medium` 是上一代模型。
    - **任意 API 服务商：** 选择一个预设（Anthropic、OpenAI、OpenRouter、DeepSeek、Gemini、Groq 以及[更多](#通过-cli-使用)），填入 API key（自定义端点还需填 Base URL），然后点 **Fetch models** 和 **Test** / **Test tools**。
    - **本地运行时：** **Detect local** 会找到本机上运行的 **Ollama、LM Studio、vLLM 和 llama.cpp**。
 4. **Save & Apply（保存并应用），然后重新加载 Antigravity。** 完全退出后重新打开，模型选择器才会加载新模型；只重新加载窗口是不够的。
@@ -366,7 +368,7 @@ agy-byom export-config --format json --out config-export.json
 agy-byom import-config --file config-export.json --mode merge --sync
 ```
 
-运行 `agy-byom presets --json` 查看完整列表，包括 Anthropic、OpenAI、OpenRouter、AI/ML API、UnderSky、DeepSeek、Groq、Together、Fireworks、Gemini、Qwen/DashScope、Z.ai、Kimi、Kiro、Ollama、LM Studio、vLLM、llama.cpp、ChatGPT、NVIDIA、Mistral/Codestral、Cerebras、SambaNova、SiliconFlow、Novita、Hugging Face、xAI、MiniMax、OpenCode 和 Workers AI。预设没有默认模型时请提供 `--model`；Workers AI 还需提供 `--account-id`。
+运行 `agy-byom presets --json` 查看完整列表，包括 Anthropic、OpenAI、OpenRouter、AI/ML API、UnderSky、DeepSeek、Groq、Together、Fireworks、Gemini、Qwen/DashScope、Z.ai、Kimi、Kiro、Devin、Ollama、LM Studio、vLLM、llama.cpp、ChatGPT、NVIDIA、Mistral/Codestral、Cerebras、SambaNova、SiliconFlow、Novita、Hugging Face、xAI、MiniMax、OpenCode 和 Workers AI。预设没有默认模型时请提供 `--model`；Workers AI 还需提供 `--account-id`。
 
 ## 出站代理（可选）
 

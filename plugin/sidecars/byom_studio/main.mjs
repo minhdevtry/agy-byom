@@ -86,6 +86,23 @@ app.api('/api/kiro/signout', (data) => proxyGateway('/api/v1/kiro/signout', {
   method: 'POST',
   body: JSON.stringify(data || {}),
 }), 'POST');
+app.api('/api/devin/signin', (data) => proxyGateway('/api/v1/devin/signin', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 50000), 'POST');
+app.api('/api/devin/signin/status', () => proxyGateway('/api/v1/devin/signin/status'), 'GET');
+app.api('/api/devin/signin/cancel', (data) => proxyGateway('/api/v1/devin/signin/cancel', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
+app.api('/api/devin/signin/token', (data) => proxyGateway('/api/v1/devin/signin/token', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}, 50000), 'POST');
+app.api('/api/devin/signout', (data) => proxyGateway('/api/v1/devin/signout', {
+  method: 'POST',
+  body: JSON.stringify(data || {}),
+}), 'POST');
 app.api('/api/chatgpt/accounts', () => proxyGateway('/api/v1/chatgpt/accounts'), 'GET');
 app.api('/api/chatgpt/signin', (data) => proxyGateway('/api/v1/chatgpt/signin', {
   method: 'POST',
