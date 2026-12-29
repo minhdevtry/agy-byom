@@ -83,6 +83,39 @@ func TestAddNvidiaPresetUsesSharedProviderConfiguration(t *testing.T) {
 	}
 }
 
+// TestAddA2AgentPresetAlongsideChatGPT 验证独立的网关密钥和模型不会覆盖现有 ChatGPT 配置。
+func TestAddA2AgentPresetAlongsideChatGPT(t *testing.T) {
+	cfgPath := writeVault(t, cliEnv(t), closedGatewayPort(t), nil)
+	t.Setenv("A2AGENT_API_KEY", "fixture-gateway-key")
+	for _, args := range [][]string{
+		{"--preset", "chatgpt"},
+		{"--preset", "a2agent", "--api-key-env", "A2AGENT_API_KEY", "--model", "team/model-one"},
+	} {
+		out, stderr, err := runCLI(t, func() error {
+			return cmdAddProvider(append(args, "--config", cfgPath, "--json"))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out+stderr, "fixture-gateway-key") {
+			t.Fatal("add-provider exposed the gateway key")
+		}
+	}
+	store, err := config.NewStore(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	providers := store.Get().Providers
+	if len(providers) != 2 || providers[0].AuthType != "chatgpt-oauth" || !providers[0].APIKey.IsEmpty() {
+		t.Fatal("expected a separate ChatGPT provider without an API key")
+	}
+	p := providers[1]
+	if p.ID != "a2agent" || p.AuthType != "bearer" || p.APIKey.Expose() != "fixture-gateway-key" ||
+		len(p.Models) != 1 || p.Models[0].ID != "team/model-one" {
+		t.Fatal("A2Agent did not retain its own key and explicit model ID")
+	}
+}
+
 func TestAddProviderBindsSavedCredentialsToOrigin(t *testing.T) {
 	home := cliEnv(t)
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"ok":true}`) }))
