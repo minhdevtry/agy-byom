@@ -469,3 +469,32 @@ func parsePEMCertificates(raw []byte) [][]byte {
 		raw = rest
 	}
 }
+
+// BundleContainsCert reports whether bundlePath contains the first CERTIFICATE
+// stored in certPath (matched by SHA-256 fingerprint of the DER encoding).
+// This is used to detect when a pre-existing SSL_CERT_FILE excludes agy-byom's
+// local loopback CA, which breaks local gRPC TLS (for example voice dictation).
+func BundleContainsCert(bundlePath, certPath string) (bool, error) {
+	if bundlePath == "" || certPath == "" {
+		return false, nil
+	}
+	bundleRaw, err := os.ReadFile(bundlePath)
+	if err != nil {
+		return false, err
+	}
+	certRaw, err := os.ReadFile(certPath)
+	if err != nil {
+		return false, err
+	}
+	targetDERs := parsePEMCertificates(certRaw)
+	if len(targetDERs) == 0 {
+		return false, errors.New("no certificate found in " + certPath)
+	}
+	targetFP := certFingerprint(targetDERs[0])
+	for _, der := range parsePEMCertificates(bundleRaw) {
+		if certFingerprint(der) == targetFP {
+			return true, nil
+		}
+	}
+	return false, nil
+}
