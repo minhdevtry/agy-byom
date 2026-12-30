@@ -1343,6 +1343,9 @@ func (s *Server) executeResponsesOnce(
 			auth.ApplyCodexHeaders(httpReq, codexAccountID, sessionID)
 		}
 		applyProviderAuth(httpReq, prov)
+		if isCodex {
+			auth.ApplyCodexAccountHeader(httpReq, codexAccountID)
+		}
 
 		if meta != nil {
 			meta.requestedTier = rReq.ServiceTier

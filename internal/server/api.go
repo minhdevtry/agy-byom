@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -519,6 +520,23 @@ type providerActionReq struct {
 	APIKey        string            `json:"apiKey"`
 	AccountID     string            `json:"accountId"`
 	CustomHeaders map[string]string `json:"customHeaders"`
+	accountIDSet  bool
+}
+
+func (r *providerActionReq) UnmarshalJSON(data []byte) error {
+	type alias providerActionReq
+	var aux alias
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(data, &raw) == nil {
+		if v, ok := raw["accountId"]; ok && string(bytes.TrimSpace(v)) != "null" {
+			aux.accountIDSet = true
+		}
+	}
+	*r = providerActionReq(aux)
+	return nil
 }
 
 func resolveActionProvider(cfg config.Config, req providerActionReq) (config.ProviderConfig, string, error) {
@@ -584,7 +602,10 @@ func resolveActionProvider(cfg config.Config, req providerActionReq) (config.Pro
 	}
 
 	accountID := strings.TrimSpace(req.AccountID)
-	if accountID == "" && saved != nil {
+	// Design trade-off (P2-1): probe/tool-test actions intentionally keep
+	// upstream's TokenForAccount selection rather than switching to proxy
+	// SelectPoolCandidate so PR #91 stays scoped to workspace identity.
+	if accountID == "" && saved != nil && !(req.accountIDSet && authType == "chatgpt-oauth") {
 		accountID = saved.AccountID
 	}
 
@@ -1323,6 +1344,9 @@ func (s *Server) doProviderProbe(
 		auth.ApplyCodexHeaders(httpReq, ti.ChatGPTAccountID, derivePromptCacheKey(prov.ID, fmt.Sprint(payload["model"]), ""))
 	}
 	applyProviderAuth(httpReq, prov)
+	if ti != nil && ti.AuthMode == auth.AuthModeCodex {
+		auth.ApplyCodexAccountHeader(httpReq, ti.ChatGPTAccountID)
+	}
 	applyOpenCodeGoHeaders(httpReq, openCodeGoSession(httpReq.URL, prov.ID, ""))
 
 	start := time.Now()
@@ -1947,6 +1971,107 @@ func (s *Server) handleChatGPTPool(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pool": pool})
 }
 
+func decodeStrictJSONObject(r *http.Request, maxBytes int64, dst any, allowEmpty bool) (map[string]json.RawMessage, error) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, errors.New("request body too large")
+	}
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		if allowEmpty {
+			return nil, nil
+		}
+		return nil, io.EOF
+	}
+	allowed := make(map[string]struct{})
+	if rt := reflect.TypeOf(dst); rt != nil && rt.Kind() == reflect.Ptr && rt.Elem().Kind() == reflect.Struct {
+		st := rt.Elem()
+		for i := 0; i < st.NumField(); i++ {
+			f := st.Field(i)
+			if f.PkgPath != "" {
+				continue
+			}
+			name := strings.Split(f.Tag.Get("json"), ",")[0]
+			if name == "-" {
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			allowed[name] = struct{}{}
+		}
+	}
+	tokDec := json.NewDecoder(bytes.NewReader(trimmed))
+	tok, err := tokDec.Token()
+	if err != nil {
+		return nil, errors.New("request body must be a JSON object")
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return nil, errors.New("request body must be a JSON object")
+	}
+	rawMap := make(map[string]json.RawMessage)
+	for tokDec.More() {
+		keyTok, err := tokDec.Token()
+		if err != nil {
+			return nil, errors.New("invalid JSON object key")
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return nil, errors.New("invalid JSON object key")
+		}
+		if _, dup := rawMap[key]; dup {
+			return nil, fmt.Errorf("duplicate JSON key %q", key)
+		}
+		if len(allowed) > 0 {
+			if _, ok := allowed[key]; !ok {
+				return nil, fmt.Errorf("unknown JSON key %q", key)
+			}
+		}
+		var val json.RawMessage
+		if err := tokDec.Decode(&val); err != nil {
+			return nil, err
+		}
+		rawMap[key] = val
+	}
+	endTok, err := tokDec.Token()
+	if err != nil {
+		return nil, errors.New("invalid JSON object")
+	}
+	if delim, ok := endTok.(json.Delim); !ok || delim != '}' {
+		return nil, errors.New("invalid JSON object")
+	}
+	var extra any
+	if err := tokDec.Decode(&extra); err != io.EOF {
+		return nil, errors.New("trailing data in JSON body")
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return nil, err
+	}
+	return rawMap, nil
+}
+
+func (s *Server) handleChatGPTLabel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AccountID string  `json:"accountId"`
+		Label     *string `json:"label"` // Only an explicit empty string clears a label.
+	}
+	if _, err := decodeStrictJSONObject(r, 16*1024, &body, false); err != nil || strings.TrimSpace(body.AccountID) == "" || body.Label == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "accountId and label are required"})
+		return
+	}
+	accounts, err := s.siwc.SetWorkspaceLabel(strings.TrimSpace(body.AccountID), *body.Label)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accounts": accounts})
+}
+
 // handleChatGPTToggle enables/disables one account for pool selection.
 func (s *Server) handleChatGPTToggle(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -2011,16 +2136,34 @@ func (s *Server) handleChatGPTResetCooldown(w http.ResponseWriter, r *http.Reque
 // proxy's 180s timeout while the flow itself allows 10 minutes.
 func (s *Server) handleChatGPTSignIn(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		AccountID string `json:"accountId"`
-		Reconsent bool   `json:"reconsent"`
-		Mode      string `json:"mode"`
+		AccountID *string `json:"accountId"`
+		Reconsent bool    `json:"reconsent"`
+		Mode      string  `json:"mode"`
 	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body)
+	// Do not turn a malformed or ambiguous targeted reauthorization into an untargeted login.
+	rawMap, err := decodeStrictJSONObject(r, 16*1024, &body, true)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid ChatGPT sign-in request"})
+		return
+	}
+	var accountID string
+	if _, present := rawMap["accountId"]; present {
+		if body.AccountID == nil || strings.TrimSpace(*body.AccountID) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "accountId must be a non-empty string when provided"})
+			return
+		}
+		accountID = strings.TrimSpace(*body.AccountID)
+	}
 	mode := strings.ToLower(strings.TrimSpace(body.Mode))
-	if mode == "" {
+	switch mode {
+	case "":
 		mode = auth.AuthModeCodex
+	case auth.AuthModeCodex, auth.AuthModeSIWC:
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid ChatGPT OAuth mode; use codex or siwc"})
+		return
 	}
-	st, err := s.siwc.BeginSignInWithMode(strings.TrimSpace(body.AccountID), body.Reconsent, mode, nil)
+	st, err := s.siwc.BeginSignInWithMode(accountID, body.Reconsent, mode, nil)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "conflict": true, "error": err.Error(), "status": s.siwc.SignInStatus()})
 		return
@@ -2051,8 +2194,15 @@ func (s *Server) handleChatGPTSignInStatus(w http.ResponseWriter, _ *http.Reques
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) handleChatGPTCancel(w http.ResponseWriter, _ *http.Request) {
-	cancelled := s.siwc.CancelSignIn()
+func (s *Server) handleChatGPTCancel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		StartedAt string `json:"startedAt"`
+	}
+	if _, err := decodeStrictJSONObject(r, 16*1024, &body, true); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid ChatGPT cancel request"})
+		return
+	}
+	cancelled := s.siwc.CancelSignInIfStartedAt(strings.TrimSpace(body.StartedAt))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "cancelled": cancelled})
 }
 

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -100,23 +101,71 @@ func ApplyCodexHeaders(req *http.Request, accountID, sessionID string) {
 	if sessionID != "" {
 		req.Header.Set("session_id", sessionID)
 	}
+	ApplyCodexAccountHeader(req, accountID)
+}
+
+// ApplyCodexAccountHeader stamps the selected workspace's ChatGPT-Account-ID
+// header and deletes any stale header (e.g. from CustomHeaders) when empty.
+func ApplyCodexAccountHeader(req *http.Request, accountID string) {
 	if accountID != "" {
 		req.Header.Set("ChatGPT-Account-ID", accountID)
+	} else {
+		req.Header.Del("ChatGPT-Account-ID")
 	}
 }
 
 type openAIJWTClaims struct {
-	Subject          string
-	Email            string
-	Name             string
-	ChatGPTAccountID string
-	PlanType         string
-	ExpUnix          int64
+	TopLevelAccountID string
+	AccountName       string
+	Subject           string
+	Email             string
+	Name              string
+	ChatGPTAccountID  string
+	PlanType          string
+	ExpUnix           int64
+	MalformedIdentity bool
 }
 
-// extractOpenAIJWTClaims decodes the JWT payload for metadata only (account
-// id, plan, email, expiry). The signature is NOT verified here — these claims
-// never grant access; the token itself was issued over verified TLS OAuth.
+func decodeOptionalStringField(m map[string]json.RawMessage, key string) (string, bool) {
+	raw, ok := m[key]
+	if !ok {
+		return "", true
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return "", true
+	}
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err != nil {
+		return "", false
+	}
+	return s, true
+}
+
+func decodeOptionalObjectField(m map[string]json.RawMessage, key string) (map[string]json.RawMessage, bool) {
+	raw, ok := m[key]
+	if !ok {
+		return nil, true
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, true
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &obj); err != nil || obj == nil {
+		return nil, false
+	}
+	return obj, true
+}
+
+// extractOpenAIJWTClaims decodes the JWT payload for metadata and workspace
+// routing. The signature is NOT verified here — member identity (sub) is
+// verified separately via JWKS-checked verifyIDToken on OAuth sign-in/refresh.
+//
+// Identity fields (sub, chatgpt_account_id) are parsed independently from
+// display fields (email, name, plan, workspace name, exp) so type drift in an
+// optional display claim can never wipe out identity checks, while explicit
+// non-string identity claims set MalformedIdentity so workspace checks fail closed.
 func extractOpenAIJWTClaims(token string) openAIJWTClaims {
 	var out openAIJWTClaims
 	parts := strings.Split(strings.TrimSpace(token), ".")
@@ -127,35 +176,59 @@ func extractOpenAIJWTClaims(token string) openAIJWTClaims {
 	if err != nil {
 		return out
 	}
-	var claims struct {
-		Sub   string  `json:"sub"`
-		Email string  `json:"email"`
-		Name  string  `json:"name"`
-		Exp   float64 `json:"exp"`
-		Auth  struct {
-			ChatGPTAccountID string `json:"chatgpt_account_id"`
-			ChatGPTPlanType  string `json:"chatgpt_plan_type"`
-		} `json:"https://api.openai.com/auth"`
-		Profile struct {
-			Email string `json:"email"`
-			Name  string `json:"name"`
-		} `json:"https://api.openai.com/profile"`
-	}
-	if json.Unmarshal(raw, &claims) != nil {
+	var root map[string]json.RawMessage
+	if json.Unmarshal(raw, &root) != nil || root == nil {
 		return out
 	}
-	out.Subject = claims.Sub
-	out.Email = claims.Email
-	if out.Email == "" {
-		out.Email = claims.Profile.Email
+	if v, ok := decodeOptionalStringField(root, "sub"); ok {
+		out.Subject = v
+	} else {
+		out.MalformedIdentity = true
 	}
-	out.Name = claims.Name
-	if out.Name == "" {
-		out.Name = claims.Profile.Name
+	if v, ok := decodeOptionalStringField(root, "chatgpt_account_id"); ok {
+		out.TopLevelAccountID = v
+	} else {
+		out.MalformedIdentity = true
 	}
-	out.ChatGPTAccountID = claims.Auth.ChatGPTAccountID
-	out.PlanType = claims.Auth.ChatGPTPlanType
-	out.ExpUnix = int64(claims.Exp)
+	if authObj, ok := decodeOptionalObjectField(root, "https://api.openai.com/auth"); !ok {
+		out.MalformedIdentity = true
+	} else if authObj != nil {
+		if v, ok := decodeOptionalStringField(authObj, "chatgpt_account_id"); ok {
+			out.ChatGPTAccountID = v
+		} else {
+			out.MalformedIdentity = true
+		}
+		if v, ok := decodeOptionalStringField(authObj, "chatgpt_plan_type"); ok {
+			out.PlanType = v
+		}
+		if v, ok := decodeOptionalStringField(authObj, "chatgpt_account_name"); ok {
+			out.AccountName = v
+		}
+	}
+	if v, ok := decodeOptionalStringField(root, "email"); ok {
+		out.Email = v
+	}
+	if v, ok := decodeOptionalStringField(root, "name"); ok {
+		out.Name = v
+	}
+	if profileObj, ok := decodeOptionalObjectField(root, "https://api.openai.com/profile"); ok && profileObj != nil {
+		if out.Email == "" {
+			if v, ok := decodeOptionalStringField(profileObj, "email"); ok {
+				out.Email = v
+			}
+		}
+		if out.Name == "" {
+			if v, ok := decodeOptionalStringField(profileObj, "name"); ok {
+				out.Name = v
+			}
+		}
+	}
+	if expRaw, ok := root["exp"]; ok {
+		var exp float64
+		if json.Unmarshal(expRaw, &exp) == nil {
+			out.ExpUnix = int64(exp)
+		}
+	}
 	return out
 }
 
@@ -364,15 +437,14 @@ func (m *SIWCManager) ImportCodexAuthFile(path string) (AccountSummary, error) {
 
 	claims := extractOpenAIJWTClaims(accessToken)
 	idClaims := extractOpenAIJWTClaims(idToken)
-	subject := firstNonEmpty(claims.Subject, idClaims.Subject)
+	subject := firstNonEmpty(idClaims.Subject, claims.Subject)
 	email := firstNonEmpty(claims.Email, idClaims.Email)
 	name := firstNonEmpty(claims.Name, idClaims.Name)
-	accountID = firstNonEmpty(accountID, claims.ChatGPTAccountID, idClaims.ChatGPTAccountID)
+	accountID, err = codexWorkspaceID(claims, idClaims, accountID, doc.AccountID)
+	if err != nil {
+		return AccountSummary{}, err
+	}
 	plan := firstNonEmpty(claims.PlanType, idClaims.PlanType)
-	// Never store the raw token as Subject: a later refresh may return an
-	// id_token with the real sub and the mismatch check would then fail.
-	// Hash the best stable identity we have for the row ID only.
-	hashKey := firstNonEmpty(subject, accountID, email, accessToken)
 	nowMs := m.now().UnixMilli()
 	expiresAt := nowMs + int64((55 * time.Minute).Milliseconds())
 	if exp := claims.ExpUnix; exp > 0 {
@@ -382,7 +454,6 @@ func (m *SIWCManager) ImportCodexAuthFile(path string) (AccountSummary, error) {
 	}
 
 	acc := Account{
-		ID:               "chatgpt-codex-" + subjectHash(hashKey)[:10],
 		Email:            email,
 		Name:             name,
 		Subject:          subject,
@@ -399,45 +470,7 @@ func (m *SIWCManager) ImportCodexAuthFile(path string) (AccountSummary, error) {
 		UpdatedAt:        m.now().UTC(),
 	}
 
-	release, err := m.lockStore(context.Background())
-	if err != nil {
-		return AccountSummary{}, err
-	}
-	defer release()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	accounts, err := m.readLocked()
-	if err != nil {
-		return AccountSummary{}, err
-	}
-	hasActive := false
-	updated := false
-	maxPriority := 0
-	for i := range accounts {
-		if accounts[i].Active {
-			hasActive = true
-		}
-		if accounts[i].Priority > maxPriority {
-			maxPriority = accounts[i].Priority
-		}
-		if (subject != "" && accounts[i].Subject == subject) || accounts[i].ID == acc.ID {
-			acc.ID = accounts[i].ID
-			acc.Active = accounts[i].Active
-			acc.Disabled = accounts[i].Disabled
-			acc.Priority = accounts[i].Priority
-			accounts[i] = acc
-			updated = true
-		}
-	}
-	if !updated {
-		acc.Active = !hasActive
-		acc.Priority = maxPriority + 1
-		accounts = append(accounts, acc)
-	}
-	if err := m.writeLocked(accounts); err != nil {
-		return AccountSummary{}, err
-	}
-	return m.summarizeWithPool(acc), nil
+	return m.saveLogin(context.Background(), acc, "")
 }
 
 // FetchModels lists the models available to one ChatGPT account on its proper
