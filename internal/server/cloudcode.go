@@ -280,6 +280,11 @@ func (s *Server) handleCloudCode(w http.ResponseWriter, r *http.Request) {
 				injectOrchestratorRolesIntoExperiments(doc, cfg, s.cloudCode.getCatalogSnapshot())
 			})
 			return
+		case "/v1internal:retrieveUserQuotaSummary":
+			s.proxyUpstreamAndMutateJSON(w, r, upstreams, true, func(doc map[string]any, cfg config.Config) {
+				s.injectChatGPTQuotaSummary(r.Context(), doc, cfg)
+			})
+			return
 		}
 	}
 	s.handleUpstreamPassthrough(w, r, upstreams, true)
