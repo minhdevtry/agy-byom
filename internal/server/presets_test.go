@@ -28,12 +28,22 @@ func TestPresetsEndpointListsExistingAndNewProviders(t *testing.T) {
 	}
 	var out struct {
 		Presets map[string]struct {
-			BaseURL           string `json:"baseUrl"`
-			RequiresAccountID bool   `json:"requiresAccountId"`
+			ID                string            `json:"id"`
+			Name              string            `json:"name"`
+			BaseURL           string            `json:"baseUrl"`
+			API               string            `json:"api"`
+			Auth              string            `json:"auth"`
+			RequiresAccountID bool              `json:"requiresAccountId"`
+			DefaultModels     []json.RawMessage `json:"defaultModels"`
 		} `json:"presets"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
+	}
+	a2agent := out.Presets["a2agent"]
+	if a2agent.ID != "a2agent" || a2agent.Name != "A2Agent" || a2agent.BaseURL != "https://api.a2agent.me/v1" ||
+		a2agent.API != "openai-compatible" || a2agent.Auth != "bearer" || len(a2agent.DefaultModels) != 0 {
+		t.Fatalf("unexpected A2Agent preset: %+v", a2agent)
 	}
 	if got := out.Presets["nvidia"].BaseURL; got != "https://integrate.api.nvidia.com/v1" {
 		t.Fatalf("NVIDIA base URL = %q", got)
