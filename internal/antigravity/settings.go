@@ -11,12 +11,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"agy-byom/internal/config"
+	"agy-byom/internal/router"
 )
 
 // CustomModelEntry is one customModelsConfig.customModels entry (modelName +
@@ -137,6 +139,8 @@ type SyncStatus struct {
 	CLI          HubSyncStatus      `json:"cli"`
 	Snippet      []CustomModelEntry `json:"snippet"`
 	EndpointBase string             `json:"endpointBase"`
+	// Doctor reports these alongside the other top-level warnings.
+	ModelWarnings []string `json:"-"`
 	// Note explains why the Antigravity settings are not in sync when the
 	// reason is not simply "the models are missing".
 	Note string `json:"note,omitempty"`
@@ -223,12 +227,56 @@ func EndpointBase(cfg config.Config) string {
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
-// BuildCustomModelsList generates the exact customModelsConfig.customModels array
-// exposing only the user's real enabled models (no redundant fast/pro aliases).
+// customModelRef checks the router's case-insensitive lookup. Even a
+// provider/model ref can collide with another provider differing only in case.
+func customModelRef(index *router.ModelIndex, provider string, model config.ModelConfig, shared bool) string {
+	for _, ref := range []string{model.ID, provider + "/" + model.ID, model.Alias} {
+		if ref == "" || (shared && ref == model.ID) {
+			continue
+		}
+		target, ok := index.ResolveExplicit(ref)
+		if ok && target.Provider.ID == provider && target.Model.ID == model.ID && target.Model.Alias == model.Alias {
+			return ref
+		}
+	}
+	return ""
+}
+
+// BuildCustomModelsList returns the visible models for CLI and hub settings.
 func BuildCustomModelsList(cfg config.Config) []CustomModelEntry {
+	entries, _ := planCustomModels(cfg)
+	return entries
+}
+
+// planCustomModels returns the picker entries and non-fatal routing diagnostics.
+func planCustomModels(cfg config.Config) ([]CustomModelEntry, []string) {
+	// Hidden models participate in bare-ID lookup even though they have no label.
+	owners := make(map[string][]string)
+	for _, p := range cfg.Providers {
+		if !p.Enabled {
+			continue
+		}
+		for _, m := range p.Models {
+			id := strings.ToLower(m.ID)
+			if m.Enabled && !slices.Contains(owners[id], p.ID) {
+				owners[id] = append(owners[id], p.ID)
+			}
+		}
+	}
+	var warnings []string
+	for id, providers := range owners {
+		if len(providers) > 1 {
+			warnings = append(warnings, fmt.Sprintf(
+				"duplicate model ID %q across enabled providers %s. Use a unique alias or the synced picker entry.",
+				id, strings.Join(providers, ", ")))
+		}
+	}
+	sort.Strings(warnings)
+	index := router.NewModelIndex(cfg)
 	base := EndpointBase(cfg)
 	prefix := strings.TrimSpace(cfg.Antigravity.ModelPrefix)
 	out := make([]CustomModelEntry, 0)
+	usedLabels := make(map[string]bool)
 
 	for _, p := range cfg.Providers {
 		if !p.Enabled {
@@ -247,13 +295,29 @@ func BuildCustomModelsList(cfg config.Config) []CustomModelEntry {
 			if prefix != "" {
 				label = prefix + label
 			}
+			ref := customModelRef(index, p.ID, m, len(owners[strings.ToLower(m.ID)]) > 1)
+			if ref == "" {
+				warnings = append(warnings, fmt.Sprintf(
+					"cannot route %q on provider %q unambiguously. Set a unique alias to include it in the picker.", m.ID, p.ID))
+				continue
+			}
+			// Newer CLI settings use labels as map keys. Identical display
+			// names must not collapse two independently routable entries.
+			if usedLabels[label] {
+				name := label
+				label = fmt.Sprintf("%s (%s)", name, p.ID)
+				for n := 2; usedLabels[label]; n++ {
+					label = fmt.Sprintf("%s (%s %d)", name, p.ID, n)
+				}
+			}
+			usedLabels[label] = true
 			out = append(out, CustomModelEntry{
-				ModelName: fmt.Sprintf("gemini-api://%s/models/%s", base, m.ID),
+				ModelName: fmt.Sprintf("gemini-api://%s/models/%s", base, ref),
 				Label:     label,
 			})
 		}
 	}
-	return out
+	return out, warnings
 }
 
 // GetSyncStatus reports what the Antigravity surfaces currently carry.
@@ -265,7 +329,7 @@ func BuildCustomModelsList(cfg config.Config) []CustomModelEntry {
 // the server API expect.
 func GetSyncStatus(cfg config.Config) SyncStatus {
 	path := ResolveSettingsPath(cfg)
-	desired := BuildCustomModelsList(cfg)
+	desired, warnings := planCustomModels(cfg)
 	base := EndpointBase(cfg)
 	desktop := GetDesktopHookStatus()
 
@@ -283,6 +347,7 @@ func GetSyncStatus(cfg config.Config) SyncStatus {
 		Hub:            hub,
 		CLI:            cli,
 		Snippet:        desired,
+		ModelWarnings:  warnings,
 		EndpointBase:   base,
 		RepairBlocked:  cli.RepairBlocked || hub.RepairBlocked,
 		HookRequired:   needsCloudCodeHook(cfg) && runtime.GOOS != "windows",

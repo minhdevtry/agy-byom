@@ -651,6 +651,7 @@ func cmdDoctor(args []string) error {
 	critical := valErr != nil || !gatewayOnline || probeFailures > 0
 
 	warnings := append([]string{}, dangling...)
+	warnings = append(warnings, st.ModelWarnings...)
 	if configPathMismatch != "" {
 		warnings = append(warnings, configPathMismatch)
 	}

@@ -230,6 +230,8 @@ Chạy `agy-byom doctor`. Bản cài khỏe sẽ thấy gateway đang chạy, se
   ✓ Probe <provider>/<model> OK (746ms)
 ```
 
+Nếu nhiều nhà cung cấp đang bật dùng chung một ID model, `doctor` sẽ liệt kê họ trong cảnh báo. Chạy `agy-byom sync-antigravity` để cập nhật cấu hình cũ. Mỗi mục trong danh sách chọn dùng đường dẫn có ID nhà cung cấp hoặc bí danh riêng để bạn chọn đúng nhà cung cấp.
+
 Tiếp theo chạy `agy-byom verify`. Lệnh này kiểm tra chuỗi đổ model vào danh sách chọn và chỉ cách xử lý ở chỗ bị đứt:
 
 - **Antigravity App và IDE:** tiến trình `language_server` đang chạy có nhận URL của gateway không (Linux), sau đó nó có hỏi gateway danh sách model không, Google có trả lời không, và gateway đã thêm bao nhiêu mục BYOM. Gateway chỉ giữ bản ghi này trong bộ nhớ (tên client, thời điểm, trạng thái, số lần; không có prompt hay thông tin đăng nhập). Bản thân danh sách chọn thì không đọc được từ bên ngoài.
