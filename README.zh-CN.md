@@ -230,6 +230,8 @@ agy-byom detect-local --add --sync
   ✓ Probe <provider>/<model> OK (746ms)
 ```
 
+如果多个已启用的提供商使用同一模型 ID，`doctor` 会在警告中列出这些提供商。运行 `agy-byom sync-antigravity` 更新旧设置。选择器会使用带提供商 ID 的路径或唯一别名，将请求发给你选择的提供商。
+
 然后运行 `agy-byom verify`。它会检查为选择器提供数据的整条链路，并在出问题的地方告诉你该怎么做：
 
 - **Antigravity App 和 IDE：** 正在运行的 `language_server` 是否拿到了网关 URL（Linux）、之后是否向网关请求了模型目录、Google 是否作出响应，以及网关添加了多少条 BYOM 条目。网关只在内存中保存这些记录（客户端名称、时间、状态、数量；不含提示词或凭据）。选择器本身无法从外部读取。

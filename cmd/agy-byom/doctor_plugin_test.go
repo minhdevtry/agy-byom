@@ -698,3 +698,31 @@ func TestHasAgyModelFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorWarnsAboutSharedModelID(t *testing.T) {
+	home := cliEnv(t)
+	srv := doctorGateway(t, `{"ok":true,"providerId":"pool","modelId":"shared"}`, http.StatusOK)
+	defer srv.Close()
+	cfgPath := writeVault(t, home, portOf(t, srv.URL), func(cfg *config.Config) {
+		cfg.Providers = []config.ProviderConfig{localProvider("pool", "shared"), localProvider("local", "shared")}
+		cfg.Providers[1].Models[0].Alias = "web"
+	})
+	stdout, _, err := runCLI(t, func() error { return cmdDoctor([]string{"--config", cfgPath, "--json"}) })
+	if err != nil {
+		t.Fatalf("duplicate ID warning must not fail doctor: %v", err)
+	}
+	warnings := doctorWarnings(t, stdout)
+	if len(warnings) != 1 {
+		t.Fatalf("want one warning for the shared ID, got %v", warnings)
+	}
+	for _, field := range []string{"shared", "pool", "local"} {
+		if !strings.Contains(warnings[0].(string), field) {
+			t.Errorf("warning missing %q: %v", field, warnings)
+		}
+	}
+
+	stdout, _, err = runCLI(t, func() error { return cmdDoctor([]string{"--config", cfgPath}) })
+	if err != nil || !strings.Contains(stdout, warnings[0].(string)) {
+		t.Errorf("human doctor should show the same warning, err=%v", err)
+	}
+}
